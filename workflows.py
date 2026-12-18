@@ -6,6 +6,7 @@ from graphlib import TopologicalSorter
 from hashlib import sha256
 
 from runs import evaluate
+from orchestration import execute_graph
 
 MODES = {
     "auto": "Auto",
@@ -72,6 +73,8 @@ def run_workflow(run):
     if sha256(run["input_bytes"]).hexdigest() != run["input_sha256"]:
         return "needs_review", {"failures": ["Input integrity check failed."]}
     spec = json.loads(run["specification"])
+    if "graph" in spec:
+        return execute_graph(run, spec["graph"], evaluate)
     tasks = REGISTRY[spec.get("mode", "data")]
     order = TopologicalSorter({name: deps for name, (deps, _) in tasks.items()}).static_order()
     results = {}

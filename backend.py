@@ -186,7 +186,8 @@ def create(name, raw, goal, key, use_model, mode="auto"):
                 spec = plan_totals("Sum amount by region", raw)
             if selected == "data":
                 read_rows(raw, (spec["group_by"], spec["amount"]))
-            spec.update(mode=selected, tasks=list(REGISTRY[selected]))
+            spec["mode"] = selected
+            spec["tasks"] = [step["description"] for step in spec["graph"]] if "graph" in spec else list(REGISTRY[selected])
         except (ValueError, csv.Error) as error:
             raise Problem(str(error)) from error
         except RuntimeError as error:

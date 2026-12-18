@@ -110,3 +110,9 @@ Inputs are UTF-8 CSV files up to 5 MiB. The header contains `region` and `amount
 Auto routes CSV files to Data Analysis and TXT files to Document. Choose either mode explicitly to require that file type. Research and Coding are planned.
 
 Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked actions with their original source lines. The check covers exact quotations and line references. Unmarked prose is skipped, and a file without marked tasks goes to review. Gemini remains optional for CSV planning only.
+
+## Request a multi-step Gemini plan
+
+Upload `examples/orders.csv`, select Gemini, and ask “Sum revenue by city, identify the highest and lowest totals, and give me the grand total.” Check the proposed tasks before approval. Expect Goa 14.75, Pune 9.00 and a grand total of 23.75.
+
+Gemini selects the operations. The worker validates the saved dependencies, checks grouped sums against the CSV, and runs the requested local ranking and summary functions sequentially. Ties include every matching group. A failed totals check blocks downstream work. The verification label covers grouped sums and row counts. The derived summaries run locally without further model calls.

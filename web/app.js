@@ -83,6 +83,13 @@ function renderRun(run) {
     step.textContent = task;
     return step;
   }));
+  document.querySelectorAll("#csv-plan .extra-task").forEach((step) => step.remove());
+  for (const task of (run.request?.graph || []).slice(1)) {
+    const step = document.createElement("li");
+    step.className = "extra-task";
+    step.textContent = `${task.role} · ${task.description} (after totals)`;
+    element("csv-plan").append(step);
+  }
   const plan = run.plans.at(-1);
   const group = run.request?.group_by ?? "region";
   const measure = run.request?.amount ?? "amount";
@@ -122,6 +129,12 @@ function renderRun(run) {
   } else if (run.state === "verified") {
     element("result-summary").textContent =
       `Totals and row counts verified. ${run.outcome.included} included · ${run.outcome.excluded} excluded.`;
+    const labels = { highest: "Highest", lowest: "Lowest", grand_total: "Grand total" };
+    for (const insight of run.outcome.insights || []) {
+      const line = document.createElement("p");
+      line.textContent = `${labels[insight.tool]} · ${insight.value}`;
+      element("result-summary").append(line);
+    }
     for (const { region, total } of run.outcome.totals) {
       const row = body.insertRow();
       row.insertCell().textContent = region;
