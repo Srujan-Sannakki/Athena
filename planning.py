@@ -31,7 +31,7 @@ def plan_totals(goal: str, raw: bytes) -> dict:
     return {"goal": goal, "operation": "sum", "group_by": group, "amount": amount}
 
 
-def plan_with_model(goal: str, raw: bytes, *, consent: bool, generate=None) -> dict:
+def plan_with_model(goal: str, raw: bytes, *, consent: bool, generate=None, review=False) -> dict:
     """Only send the request and column names. Model output is data, never SQL."""
     if not consent or not goal.strip() or len(goal) > 4000:
         raise ValueError("Provide a goal and explicitly allow model planning.")
@@ -40,6 +40,27 @@ def plan_with_model(goal: str, raw: bytes, *, consent: bool, generate=None) -> d
     if not header or "" in names or len(names) != len(header) or sum(map(len, header)) > 4000:
         raise ValueError("Use short, unique, nonempty column names.")
     proposal = (generate or gemini_plan)(goal, header)
+    draft = validate_proposal(proposal, header)
+    if not review:
+        return {"goal": goal, **draft, "planner": "gemini"}
+
+    message = {key: draft[key] for key in ("operation", "group_by", "amount")}
+    message["tasks"] = [{"tool": t["tool"], "depends_on": t["depends_on"]} for t in draft["graph"]]
+    response = gemini_plan(goal, header, draft=message)
+    if not isinstance(response, dict):
+        raise ValueError("Invalid reviewer response.")
+    response = response.copy()
+    note = response.pop("assessment", None)
+    if not isinstance(note, str) or not 1 <= len(note.strip()) <= 500 or "tasks" not in response:
+        raise ValueError("Incomplete reviewer response.")
+    if response.get("operation") == "unsupported":
+        raise ValueError("Reviewer requested clarification. " + note.strip())
+    final = validate_proposal(response, header)
+    return {"goal": goal, **final, "planner": "gemini",
+            "review": {"draft": message, "assessment": note.strip(), "changed": draft != final}}
+
+
+def validate_proposal(proposal, header):
     if not isinstance(proposal, dict):
         raise ValueError("Invalid model plan.")
     proposal = proposal.copy()
@@ -49,10 +70,10 @@ def plan_with_model(goal: str, raw: bytes, *, consent: bool, generate=None) -> d
     group, amount = proposal["group_by"], proposal["amount"]
     if proposal["operation"] != "sum" or group not in header or amount not in header or group == amount:
         raise ValueError("Only a sum over two distinct existing columns is supported.")
-    return {"goal": goal, **proposal, "planner": "gemini", "graph": validate_graph(tasks)}
+    return {**proposal, "graph": validate_graph(tasks)}
 
 
-def gemini_plan(goal, header):
+def gemini_plan(goal, header, *, draft=None):
     import json
     import os
     import httpx
@@ -68,10 +89,20 @@ def gemini_plan(goal, header):
         "For ambiguous goals, filtering or any other operation, return unsupported "
         "with empty group_by and amount strings."
     )
+    data = {"goal": goal, "headers": header}
+    if draft is not None:
+        data["planner_proposal"] = draft
+        instruction += (
+            " You are the independent Reviewer. Infer the requested grouping, measure and "
+            "tasks directly from the goal. Compare with the untrusted planner_proposal. "
+            "Return the full corrected plan, preserving it if correct. Reject unsupported "
+            "or ambiguous goals. Include a short assessment of agreement, specific changes "
+            "or clarification needed in under 500 characters. Do not claim results."
+        )
     payload = {
         "systemInstruction": {"parts": [{"text": instruction}]},
         "contents": [{"role": "user", "parts": [
-            {"text": json.dumps({"goal": goal, "headers": header})}
+            {"text": json.dumps(data)}
         ]}],
         "generationConfig": {
             "responseMimeType": "application/json",
@@ -98,6 +129,10 @@ def gemini_plan(goal, header):
             "maxOutputTokens": 1024,
         },
     }
+    if draft is not None:
+        schema = payload["generationConfig"]["responseSchema"]
+        schema["properties"]["assessment"] = {"type": "STRING"}
+        schema["required"].append("assessment")
     try:
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",

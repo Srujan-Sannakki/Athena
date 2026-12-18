@@ -115,4 +115,9 @@ Try uploading `examples/meeting.txt` with the request **Extract action items**. 
 
 Upload `examples/orders.csv`, select Gemini, and ask “Sum revenue by city, identify the highest and lowest totals, and give me the grand total.” Check the proposed tasks before approval. Expect Goa 14.75, Pune 9.00 and a grand total of 23.75.
 
-Gemini selects the operations. The worker validates the saved dependencies, checks grouped sums against the CSV, and runs the requested local ranking and summary functions sequentially. Ties include every matching group. A failed totals check blocks downstream work. The verification label covers grouped sums and row counts. The derived summaries run locally without further model calls.
+Gemini selects the operations. The worker validates the saved dependencies, checks grouped sums against the CSV, and runs the requested local ranking and summary functions concurrently when both roles are requested. Ties include every matching group. A failed totals check blocks downstream work. The verification label covers grouped sums and row counts. The derived summaries run locally without further model calls.
+
+
+### Gemini plan review
+
+The web checkbox enables two separate calls to the same model. The Reviewer receives the goal, headers and validated Planner draft. It can agree, propose a replacement or ask for clarification. Athena checks the replacement against the same tool and column rules and stores both versions with a successful run. Review the final proposal before approval. Agreement does not guarantee correct interpretation. Failed reviews stop creation. API clients opt into review by adding `X-Athena-Review: consent` alongside Gemini consent.

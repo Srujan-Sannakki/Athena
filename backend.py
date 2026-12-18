@@ -155,13 +155,13 @@ def show(run_id: str):
         return details(db, run_id)
 
 
-def create(name, raw, goal, key, use_model, mode="auto"):
+def create(name, raw, goal, key, use_model, mode="auto", review=False):
     try:
         selected = resolve_mode(mode, name, goal, use_model)
     except ValueError as error:
         raise Problem(str(error)) from error
     digest = sha256(raw).hexdigest()
-    fingerprint = sha256(json.dumps([name, digest, goal, "gemini" if use_model else False]).encode()).hexdigest()
+    fingerprint = sha256(json.dumps([name, digest, goal, "review" if review else "gemini" if use_model else False]).encode()).hexdigest()
     with connect() as db:
         if key:
             db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
@@ -178,7 +178,7 @@ def create(name, raw, goal, key, use_model, mode="auto"):
                     raise ValueError("Provide nonempty UTF-8 meeting notes.")
                 spec = {"goal": goal or "Extract action items", "operation": "actions"}
             elif use_model:
-                spec = plan_with_model(goal, raw, consent=use_model)
+                spec = plan_with_model(goal, raw, consent=use_model, review=review)
             elif goal:
                 spec = plan_totals(goal, raw)
             else:
@@ -213,6 +213,7 @@ async def upload(request: Request):
     goal = unquote(headers.get("x-athena-goal", ""))
     key = headers.get("idempotency-key")
     use_model = headers.get("x-athena-gemini") == "consent"
+    review = use_model and headers.get("x-athena-review") == "consent"
     if not name.lower().endswith((".csv", ".txt")) or "/" in name or "\\" in name or len(name) > 255:
         raise Problem("Choose a CSV or TXT file.")
     if (goal or use_model) and not (key and 1 <= len(key) <= 128):
@@ -222,7 +223,7 @@ async def upload(request: Request):
         if len(data) + len(chunk) > MAX_INPUT_BYTES:
             raise Problem("Maximum size is 5 MiB.", 413)
         data.extend(chunk)
-    return await run_in_threadpool(create, name, bytes(data), goal, key, use_model, headers.get("x-athena-mode", "auto"))
+    return await run_in_threadpool(create, name, bytes(data), goal, key, use_model, headers.get("x-athena-mode", "auto"), review)
 
 
 @app.post("/api/runs/{run_id}/{operation}")

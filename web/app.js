@@ -90,6 +90,14 @@ function renderRun(run) {
     step.textContent = `${task.role} · ${task.description} (after totals)`;
     element("csv-plan").append(step);
   }
+  const exchange = run.request?.review;
+  element("exchange").hidden = !exchange;
+  if (exchange) {
+    const { draft, changed, assessment } = exchange;
+    const tools = draft.tasks.map(t => t.tool.replaceAll("_", " ")).join(", ");
+    element("draft").textContent = `Planner → Reviewer · Sum ${draft.amount} by ${draft.group_by} · ${tools}`;
+    element("assessment").textContent = `Reviewer · ${changed ? "Revised" : "Agreed"} · ${assessment}`;
+  }
   const plan = run.plans.at(-1);
   const group = run.request?.group_by ?? "region";
   const measure = run.request?.amount ?? "amount";
@@ -216,6 +224,7 @@ element("upload-form").addEventListener("submit", (event) => {
       setError("Enter a request for Gemini to plan.");
       return;
     }
+    headers["X-Athena-Review"] = "consent";
     headers["X-Athena-Gemini"] = "consent";
   }
   if (goal) {
