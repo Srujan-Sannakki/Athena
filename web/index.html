@@ -27,6 +27,9 @@
             <label for="source">Source file</label>
             <input id="source" type="file" accept=".csv,text/csv" required>
             <p class="hint">Use column names from your CSV. Leave the request blank for region and amount. Up to 5 MiB.</p>
+            <label id="model-option" hidden><input type="checkbox" id="use-model">
+              Send my request and CSV column names to OpenAI for planning. API charges may apply.
+            </label>
             <button class="primary" type="submit">Create plan</button>
           </form>
           <button class="subtle" id="sample" type="button">Use sample CSV <span aria-hidden="true">↗</span></button>

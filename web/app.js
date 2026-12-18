@@ -146,7 +146,7 @@ async function review(action) {
   const data = { version: currentRun.current_version };
   if (action === "revise") data.blank_policy = element("policy").value;
   try {
-    renderRun(await post(`/api/runs/${runId}/${action}`, JSON.stringify(data)));
+    renderRun(await post(`/api/runs/${runId}/${action}`, JSON.stringify(data), { "Content-Type": "application/json" }));
     if (action === "approve") element("status").focus();
   } catch (error) {
     if (error.status === 409) {
@@ -167,12 +167,20 @@ element("upload-form").addEventListener("submit", (event) => {
   const file = element("source").files[0];
   const goal = element("goal").value.trim();
   const headers = { "X-Athena-File": encodeURIComponent(file.name) };
+  if (element("use-model").checked) {
+    if (!goal) {
+      setError("Enter a request for OpenAI to plan.");
+      return;
+    }
+    headers["X-Athena-OpenAI"] = "consent";
+  }
   if (goal) {
     headers["X-Athena-Goal"] = encodeURIComponent(goal);
     headers["Idempotency-Key"] = uploadKey;
   }
   doAction(async () => {
     await createRun("/api/runs", file, headers);
+    element("use-model").checked = false;
     uploadKey = crypto.randomUUID();
   });
 });
@@ -184,6 +192,8 @@ element("review-form").addEventListener("submit", (event) => {
 element("approve").addEventListener("click", () => doAction(() => review("approve")));
 
 doAction(async () => {
+  const capabilities = await fetch("/api/capabilities");
+  if (capabilities.ok && (await capabilities.json()).openai) element("model-option").hidden = false;
   const runs = await refreshHistory();
   if (runs.length) {
     renderRun(await request(`/api/runs/${runs[0].id}`));

@@ -4,7 +4,17 @@ Athena is a workflow engine for turning a request into a plan you can review, ap
 
 The longer-term goal is to coordinate people, AI agents, and tools in workflows that can recover from interruptions. A run should retain the approved plan, resume eligible work after a worker stops, and publish a single accepted result with evidence of what was checked.
 
-## Use Athena in the browser
+## FastAPI and PostgreSQL on macOS
+
+Run `bash start-mac.sh` from this folder with Python 3.11+, Homebrew and internet access. The script installs dependencies in .venv, installs PostgreSQL 17 through Homebrew when needed, creates a private socket-only database under .athena-pg, and starts FastAPI with a background worker. Open http://127.0.0.1:8000 and stop with Ctrl+C. The new database starts empty. Existing SQLite runs stay accessible through the original server below. Use one server at a time.
+
+Set ATHENA_DATABASE_URL to a dedicated PostgreSQL connection string to use an existing server. To run the integration test, set ATHENA_TEST_DATABASE_URL to a separate disposable database and run `.venv/bin/python -m unittest discover -s tests -v`.
+
+### Optional OpenAI planning
+
+Set OPENAI_API_KEY in your local environment before startup. The upload form then offers a consent checkbox. The selected goal and headers go to OpenAI before approval. The API key is billed separately. ATHENA_MODEL defaults to gpt-4.1-mini. The only supported operation is a grouped sum. Inspect the selected columns before approving. The sample button always uses local planning.
+
+## Original SQLite browser mode
 
 From this folder, start the local page and a separate worker with one command.
 

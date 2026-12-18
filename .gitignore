@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 .athena.sqlite3
 .athena.sqlite3-*
+.env
+.env.*
+.athena-pg/
