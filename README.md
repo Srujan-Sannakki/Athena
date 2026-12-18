@@ -104,3 +104,9 @@ The recovery test kills a separate process after it has claimed work, waits for 
 - `tests/test_athena.py` covers approval, cancellation, verification failure, and input handling.
 
 Inputs are UTF-8 CSV files up to 5 MiB. The header contains `region` and `amount`. Blank amounts are counted and excluded, and malformed amounts stop the run. The interactive demo keeps approval in the current invocation. Use the saved-run commands to keep the plan history, approval, and outcome.
+
+## Modes in the FastAPI dashboard
+
+Auto routes CSV files to Data Analysis and TXT files to Document. Choose either mode explicitly to require that file type. Research and Coding are planned.
+
+Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked actions with their original source lines. The check covers exact quotations and line references. Unmarked prose is skipped, and a file without marked tasks goes to review. Gemini remains optional for CSV planning only.

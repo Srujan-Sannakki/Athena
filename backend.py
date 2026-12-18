@@ -20,7 +20,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from athena import MAX_INPUT_BYTES, read_rows
 from planning import plan_totals, plan_with_model
-from runs import evaluate, POLICIES
+from runs import POLICIES
+from workflows import MODES, REGISTRY, resolve_mode, run_workflow
 
 
 ROOT = Path(__file__).resolve().parent
@@ -62,7 +63,7 @@ def work_once():
             "SELECT blank_policy FROM athena_plans WHERE run_id=%s AND version=%s AND approved_at IS NOT NULL",
             (row["id"], row["current_version"]),
         ).fetchone()["blank_policy"]
-    state, outcome = evaluate(row)
+    state, outcome = run_workflow(row)
     with connect() as db:
         db.execute("""
             UPDATE athena_runs SET state=%s, outcome=%s, token=NULL, expires_at=NULL
@@ -139,7 +140,7 @@ def details(db, run_id):
 
 @app.get("/api/capabilities")
 def capabilities():
-    return {"gemini": bool(os.getenv("GEMINI_API_KEY"))}
+    return {"modes": MODES, "gemini": bool(os.getenv("GEMINI_API_KEY"))}
 
 
 @app.get("/api/runs")
@@ -154,7 +155,11 @@ def show(run_id: str):
         return details(db, run_id)
 
 
-def create(name, raw, goal, key, use_model):
+def create(name, raw, goal, key, use_model, mode="auto"):
+    try:
+        selected = resolve_mode(mode, name, goal, use_model)
+    except ValueError as error:
+        raise Problem(str(error)) from error
     digest = sha256(raw).hexdigest()
     fingerprint = sha256(json.dumps([name, digest, goal, "gemini" if use_model else False]).encode()).hexdigest()
     with connect() as db:
@@ -168,14 +173,20 @@ def create(name, raw, goal, key, use_model):
                     raise Problem("This key belongs to a different request.", 409)
                 return details(db, previous["id"])
         try:
-            if use_model:
+            if selected == "document":
+                if not raw.decode("utf-8-sig").strip() or b"\x00" in raw:
+                    raise ValueError("Provide nonempty UTF-8 meeting notes.")
+                spec = {"goal": goal or "Extract action items", "operation": "actions"}
+            elif use_model:
                 spec = plan_with_model(goal, raw, consent=use_model)
             elif goal:
                 spec = plan_totals(goal, raw)
             else:
                 read_rows(raw)
                 spec = plan_totals("Sum amount by region", raw)
-            read_rows(raw, (spec["group_by"], spec["amount"]))
+            if selected == "data":
+                read_rows(raw, (spec["group_by"], spec["amount"]))
+            spec.update(mode=selected, tasks=list(REGISTRY[selected]))
         except (ValueError, csv.Error) as error:
             raise Problem(str(error)) from error
         except RuntimeError as error:
@@ -201,8 +212,8 @@ async def upload(request: Request):
     goal = unquote(headers.get("x-athena-goal", ""))
     key = headers.get("idempotency-key")
     use_model = headers.get("x-athena-gemini") == "consent"
-    if not name.lower().endswith(".csv") or "/" in name or "\\" in name or len(name) > 255:
-        raise Problem("Choose a CSV file.")
+    if not name.lower().endswith((".csv", ".txt")) or "/" in name or "\\" in name or len(name) > 255:
+        raise Problem("Choose a CSV or TXT file.")
     if (goal or use_model) and not (key and 1 <= len(key) <= 128):
         raise Problem("Include a request key.")
     data = bytearray()
@@ -210,7 +221,7 @@ async def upload(request: Request):
         if len(data) + len(chunk) > MAX_INPUT_BYTES:
             raise Problem("Maximum size is 5 MiB.", 413)
         data.extend(chunk)
-    return await run_in_threadpool(create, name, bytes(data), goal, key, use_model)
+    return await run_in_threadpool(create, name, bytes(data), goal, key, use_model, headers.get("x-athena-mode", "auto"))
 
 
 @app.post("/api/runs/{run_id}/{operation}")
@@ -219,7 +230,7 @@ def review(run_id: str, operation: str, action: dict):
         raise Problem("Expected a versioned approval or revision.")
     with connect() as db:
         row = db.execute(
-            "SELECT state,current_version FROM athena_runs WHERE id=%s FOR UPDATE", (run_id,),
+            "SELECT state,current_version,specification FROM athena_runs WHERE id=%s FOR UPDATE", (run_id,),
         ).fetchone()
         if not row:
             raise Problem("Unknown run.", 404)
@@ -230,6 +241,8 @@ def review(run_id: str, operation: str, action: dict):
             db.execute("UPDATE athena_plans SET approved_at=now() WHERE run_id=%s AND version=%s", (run_id, version))
             db.execute("UPDATE athena_runs SET state='approved' WHERE id=%s", (run_id,))
         else:
+            if json.loads(row["specification"]).get("mode") == "document":
+                raise Problem("CSV policies do not apply to notes.")
             if action.get("blank_policy") not in POLICIES:
                 raise Problem("Choose a valid blank policy.")
             db.execute("INSERT INTO athena_plans(run_id,version,blank_policy) VALUES (%s,%s,%s)",

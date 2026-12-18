@@ -73,12 +73,22 @@ function renderRun(run) {
   if (status.textContent !== stateLabel) status.textContent = stateLabel;
   status.dataset.state = run.state;
 
+  const notes = run.request?.mode === "document";
+  element("note-plan").hidden = !notes;
+  element("csv-plan").hidden = notes;
+  element("policy").parentElement.hidden = notes;
+  element("revise").hidden = notes;
+  element("note-plan").replaceChildren(...(run.request?.tasks || []).map((task) => {
+    const step = document.createElement("li");
+    step.textContent = task;
+    return step;
+  }));
   const plan = run.plans.at(-1);
   const group = run.request?.group_by ?? "region";
   const measure = run.request?.amount ?? "amount";
   element("calculation-step").textContent = `Sum “${measure}” by “${group}” and sort by “${group}”.`;
   element("group-heading").textContent = run.request?.group_by ?? "Region";
-  element("version").textContent = `Version ${plan.version}`;
+  element("version").textContent = `${notes ? "Document" : "Data Analysis"} · Version ${plan.version}`;
   element("policy-step").textContent = plan.blank_policy === "reject"
     ? "Send the run to review if any amount is blank."
     : "Exclude rows with blank amounts and report how many were excluded.";
@@ -89,7 +99,7 @@ function renderRun(run) {
 
   const versions = run.plans.map((entry) => {
     const item = document.createElement("li");
-    const policy = entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
+    const policy = notes ? "Extract actions" : entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
     const approval = entry.approved_at ? ` · Approved ${entry.approved_at} UTC` : "";
     item.textContent = `Version ${entry.version} · ${policy}${approval}`;
     return item;
@@ -97,10 +107,19 @@ function renderRun(run) {
   element("versions").replaceChildren(...versions);
 
   element("result-section").hidden = !run.outcome;
-  element("totals").hidden = run.state !== "verified";
+  element("totals").hidden = notes || run.state !== "verified";
   const body = element("totals").tBodies[0];
   body.replaceChildren();
-  if (run.state === "verified") {
+  element("actions").hidden = !notes || run.state !== "verified";
+  element("actions").replaceChildren();
+  if (notes && run.state === "verified") {
+    element("result-summary").textContent = "Source quotations and line numbers checked for marked actions.";
+    for (const item of run.outcome.actions) {
+      const line = document.createElement("li");
+      line.textContent = `Line ${item.line} · ${item.quote}`;
+      element("actions").append(line);
+    }
+  } else if (run.state === "verified") {
     element("result-summary").textContent =
       `Totals and row counts verified. ${run.outcome.included} included · ${run.outcome.excluded} excluded.`;
     for (const { region, total } of run.outcome.totals) {
@@ -167,6 +186,7 @@ element("upload-form").addEventListener("submit", (event) => {
   const file = element("source").files[0];
   const goal = element("goal").value.trim();
   const headers = { "X-Athena-File": encodeURIComponent(file.name) };
+  headers["X-Athena-Mode"] = element("mode").value;
   if (element("use-model").checked) {
     if (!goal) {
       setError("Enter a request for Gemini to plan.");
@@ -193,7 +213,38 @@ element("approve").addEventListener("click", () => doAction(() => review("approv
 
 doAction(async () => {
   const capabilities = await fetch("/api/capabilities");
-  if (capabilities.ok && (await capabilities.json()).gemini) element("model-option").hidden = false;
+  if (capabilities.ok) {
+    const config = await capabilities.json();
+    element("model-option").hidden = !config.gemini;
+    if (config.modes) {
+      const mode = element("mode");
+      const options = Object.entries(config.modes).map(([value, label]) => new Option(label, value));
+      for (const label of ["Research", "Coding"]) {
+        const option = new Option(label + " (coming later)", label);
+        option.disabled = true;
+        options.push(option);
+      }
+      mode.replaceChildren(...options);
+      element("mode-picker").hidden = false;
+      document.querySelector(".intake h2").textContent = "New run";
+      document.querySelector("#empty h2").textContent = "Choose a file to start";
+      function configureMode() {
+        const notes = mode.value === "document" ||
+          (mode.value === "auto" && element("source").files[0]?.name.toLowerCase().endsWith(".txt"));
+        element("source").accept = { auto: ".csv,.txt", data: ".csv", document: ".txt" }[mode.value];
+        element("goal").placeholder = notes ? "Extract action items" : "Sum revenue by city";
+        element("model-option").hidden = notes || !config.gemini;
+        if (notes) element("use-model").checked = false;
+        document.querySelector(".intake .hint").textContent = notes
+          ? "Use UTF-8 TXT notes. Mark each task with Action: or TODO: at the start of a line."
+          : "CSV for totals or TXT for marked actions. Up to 5 MiB.";
+        element("sample").hidden = notes;
+      }
+      mode.addEventListener("change", configureMode);
+      element("source").addEventListener("change", configureMode);
+      configureMode();
+    }
+  }
   const runs = await refreshHistory();
   if (runs.length) {
     renderRun(await request(`/api/runs/${runs[0].id}`));

@@ -22,6 +22,10 @@
         <section class="panel intake">
           <h2>New CSV run</h2>
           <form id="upload-form">
+            <div id="mode-picker" hidden>
+              <label for="mode">Mode</label>
+              <select id="mode"><option value="auto">Auto</option></select>
+            </div>
             <label for="goal">Request (optional)</label>
             <input id="goal" maxlength="4000" placeholder="Sum revenue by city">
             <label for="source">Source file</label>
@@ -62,7 +66,8 @@
               <h3>Plan</h3>
               <span id="version" class="version"></span>
             </div>
-            <ol class="plan">
+            <ol class="plan" id="note-plan" hidden></ol>
+            <ol class="plan" id="csv-plan">
               <li id="policy-step"></li>
               <li id="calculation-step"></li>
               <li>Recalculate the totals and row counts before publishing.</li>
@@ -83,6 +88,7 @@
           <div id="result-section" class="section" hidden>
             <h3>Result</h3>
             <p id="result-summary"></p>
+            <ol id="actions" hidden></ol>
             <table id="totals" hidden>
               <caption class="sr-only">Verified totals by region</caption>
               <thead><tr><th scope="col" id="group-heading">Region</th><th scope="col">Total</th></tr></thead>
