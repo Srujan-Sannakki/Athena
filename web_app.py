@@ -5,6 +5,7 @@ from contextlib import closing
 import csv
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -109,6 +110,13 @@ class AthenaHandler(BaseHTTPRequestHandler):
             if not name.lower().endswith(".csv") or len(name) > 255 or "/" in name or "\\" in name:
                 raise ValueError("Choose a CSV file.")
             raw = self.read_body(MAX_INPUT_BYTES)
+            goal = self.headers.get("X-Athena-Goal")
+            key = self.headers.get("Idempotency-Key")
+            if goal is not None:
+                goal = unquote(goal, errors="strict")
+                if not key or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", key):
+                    raise ValueError("Provide an Idempotency-Key of 1–128 letters, digits or ._:-")
+
         elif write and match and match[2]:
             action = json.loads(self.read_body(1024))
             if not isinstance(action, dict) or type(action.get("version")) is not int:
@@ -120,7 +128,21 @@ class AthenaHandler(BaseHTTPRequestHandler):
             connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             if self.path == "/api/runs":
                 if write:
-                    run_id = submit_bytes(connection, name, raw)
+                    if goal is not None:
+                        existing = connection.execute(
+                            """SELECT r.id, r.input_name, r.input_sha256, q.specification
+                               FROM requests q JOIN runs r ON q.run_id = r.id
+                               WHERE q.request_key = ?""", (key,),
+                        ).fetchone()
+                        if existing:
+                            if (
+                                existing["input_name"] != name
+                                or existing["input_sha256"] != sha256(raw).hexdigest()
+                                or json.loads(existing["specification"])["goal"] != goal
+                            ):
+                                raise RequestError(HTTPStatus.CONFLICT, "Key already used for a different request.")
+                            return HTTPStatus.OK, describe(connection, existing["id"])
+                    run_id = submit_bytes(connection, name, raw, goal, key)
                     return HTTPStatus.CREATED, describe(connection, run_id)
                 rows = connection.execute(
                     "SELECT id, input_name, state FROM runs ORDER BY rowid DESC LIMIT 25",

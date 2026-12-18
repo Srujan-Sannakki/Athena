@@ -89,3 +89,5 @@ summary { cursor: pointer; color: var(--green); font-size: .88rem; font-weight: 
   .run-heading { align-items: start; flex-direction: column; }
   .review .primary { margin-inline-start: 0; }
 }
+
+#goal { width: 100%; min-width: 0; padding: 9px; border: 1px solid #d8dcd3; border-radius: 7px; font-size: .9rem; }

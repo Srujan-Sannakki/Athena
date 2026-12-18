@@ -32,23 +32,24 @@ def read_input(path: Path) -> bytes:
     return raw
 
 
-def read_rows(raw: bytes) -> list[tuple[str, str]]:
+def read_rows(raw: bytes, columns: tuple[str, str] | None = None) -> list[tuple[str, str]]:
     stream = StringIO(raw.decode("utf-8-sig"), newline="")
     reader = csv.reader(stream, strict=True)
     header = next(reader, [])
-    if len(header) != 2 or set(header) != {"region", "amount"}:
+    if columns is None and (len(header) != 2 or set(header) != {"region", "amount"}):
         raise ValueError("Expected exactly two columns named region and amount.")
 
-    region_column = header.index("region")
-    amount_column = header.index("amount")
+    group, measure = columns or ("region", "amount")
+    region_column = header.index(group)
+    amount_column = header.index(measure)
     rows = []
     for fields in reader:
-        if len(fields) != 2:
-            raise ValueError(f"Line {reader.line_num} must contain two fields.")
+        if len(fields) != len(header):
+            raise ValueError(f"Line {reader.line_num} must contain {len(header)} fields.")
         region = fields[region_column].strip()
         amount = fields[amount_column].strip()
         if not region:
-            raise ValueError(f"Line {reader.line_num} is missing a region.")
+            raise ValueError(f"Line {reader.line_num} is missing a value for {group}.")
         if amount and not AMOUNT.fullmatch(amount):
             raise ValueError(
                 f"Line {reader.line_num} needs an amount with up to 12 whole digits "
@@ -71,9 +72,9 @@ def calculate(rows: list[tuple[str, str]]) -> Result:
     return Result(tuple(sorted(totals.items())), len(rows) - excluded, excluded)
 
 
-def verify(raw: bytes, result: Result) -> tuple[str, ...]:
+def verify(raw: bytes, result: Result, columns: tuple[str, str] | None = None) -> tuple[str, ...]:
     """Recompute totals from the approved input with decimal arithmetic."""
-    rows = read_rows(raw)
+    rows = read_rows(raw, columns)
     included = sorted((region, amount) for region, amount in rows if amount)
     expected = tuple(
         (region, int(sum((Decimal(amount) for _, amount in group), Decimal(0)) * 100))

@@ -16,6 +16,14 @@ Open [Athena locally](http://127.0.0.1:8000). Choose **Use sample CSV** or uploa
 
 The page uses the same local database as the terminal commands. Press Ctrl+C in the terminal to stop both the page and its worker. Use `--port` if port 8000 is already in use. This single-user interface listens on loopback and uses Python, HTML, CSS, and JavaScript without additional packages.
 
+## Ask for totals using your own columns
+
+Upload `examples/orders.csv` and enter **Sum revenue by city**. Review the selected columns and approve the plan. Expect Goa 14.75 and Pune 9.00 with one blank amount excluded. Use the upload control for custom requests. The sample button runs the original sales example.
+
+The local planner supports grouped sums such as `sum revenue by city` and `total revenue per city`. It matches column names case-insensitively and rejects unsupported requests or ambiguous headers. Additional columns are allowed with a request. No model credentials are needed.
+
+API clients can POST the raw UTF-8 CSV to `/api/runs` with `X-Athena-Request: 1`, URL-encoded `X-Athena-File` and `X-Athena-Goal` headers and a unique `Idempotency-Key`. Retrying the same goal, file name and bytes with the same key returns the existing run. Reusing it with changed input returns 409. The response's `request.group_by` names the column represented by the existing `region` field in each result row.
+
 ## Terminal workflows
 
 Athena runs one local workflow in the terminal using only Python's standard library. You can try it interactively or save a run across sessions. It reads a CSV, asks for approval, totals amounts by region, and independently recalculates the totals and row counts before emitting the result. The included example gives you a result you can check by hand.

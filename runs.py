@@ -11,6 +11,7 @@ import sys
 import time
 from uuid import uuid4
 
+from planning import plan_totals
 from athena import calculate, format_amount, read_input, read_rows, verify
 
 
@@ -35,6 +36,11 @@ CREATE TABLE IF NOT EXISTS plans (
     approved_at TEXT,
     PRIMARY KEY (run_id, version)
 );
+CREATE TABLE IF NOT EXISTS requests (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id),
+    request_key TEXT NOT NULL UNIQUE,
+    specification TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS leases (
     run_id TEXT PRIMARY KEY REFERENCES runs(id),
     token TEXT NOT NULL,
@@ -48,8 +54,12 @@ def submit(connection, path: Path) -> str:
     return submit_bytes(connection, path.name, read_input(path))
 
 
-def submit_bytes(connection, name: str, raw: bytes) -> str:
-    read_rows(raw)
+def submit_bytes(connection, name: str, raw: bytes, goal=None, request_key=None) -> str:
+    if goal is None:
+        read_rows(raw)
+    else:
+        spec = plan_totals(goal, raw)
+        read_rows(raw, (spec["group_by"], spec["amount"]))
     run_id = uuid4().hex
     connection.execute(
         """INSERT INTO runs (id, input_name, input_bytes, input_sha256, current_version, state)
@@ -60,6 +70,10 @@ def submit_bytes(connection, name: str, raw: bytes) -> str:
         "INSERT INTO plans (run_id, version, blank_policy) VALUES (?, 1, 'exclude')",
         (run_id,),
     )
+    if goal is not None:
+        connection.execute(
+            "INSERT INTO requests VALUES (?, ?, ?)", (run_id, request_key, json.dumps(spec)),
+        )
     return run_id
 
 
@@ -113,9 +127,9 @@ def claim(connection, run_id: str | None, lease_seconds: int) -> sqlite3.Row | N
             (candidate["id"], token, lease_seconds),
         )
         return connection.execute(
-            """SELECT r.*, p.blank_policy, l.token, l.attempts
+            """SELECT r.*, p.blank_policy, l.token, l.attempts, q.specification
                FROM runs r JOIN plans p ON p.run_id = r.id AND p.version = r.current_version
-               JOIN leases l ON l.run_id = r.id WHERE r.id = ?""",
+               JOIN leases l ON l.run_id = r.id LEFT JOIN requests q ON q.run_id = r.id WHERE r.id = ?""",
             (candidate["id"],),
         ).fetchone()
 
@@ -125,12 +139,14 @@ def evaluate(run: sqlite3.Row) -> tuple[str, dict]:
     if sha256(raw).hexdigest() != run["input_sha256"]:
         return "needs_review", {"failures": ["The saved input failed its integrity check."]}
 
-    rows = read_rows(raw)
+    spec = json.loads(run["specification"]) if run["specification"] else None
+    columns = (spec["group_by"], spec["amount"]) if spec else None
+    rows = read_rows(raw, columns)
     if run["blank_policy"] == "reject" and any(not amount for _, amount in rows):
         return "needs_review", {"failures": ["The approved plan rejects rows with blank amounts."]}
 
     result = calculate(rows)
-    failures = verify(raw, result)
+    failures = verify(raw, result, columns)
     if failures:
         return "needs_review", {"failures": failures}
     return "verified", {
@@ -164,6 +180,9 @@ def describe(connection, run_id: str) -> dict:
         (run_id,),
     ).fetchone()
     details = dict(run)
+    request = connection.execute("SELECT specification FROM requests WHERE run_id = ?", (run_id,)).fetchone()
+    if request:
+        details["request"] = json.loads(request["specification"])
     details["outcome"] = json.loads(run["outcome"]) if run["outcome"] else None
     lease = connection.execute(
         f"SELECT attempts, expires_at > {DB_CLOCK} AS active FROM leases WHERE run_id = ?",

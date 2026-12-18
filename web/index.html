@@ -22,9 +22,11 @@
         <section class="panel intake">
           <h2>New CSV run</h2>
           <form id="upload-form">
+            <label for="goal">Request (optional)</label>
+            <input id="goal" maxlength="4000" placeholder="Sum revenue by city">
             <label for="source">Source file</label>
             <input id="source" type="file" accept=".csv,text/csv" required>
-            <p class="hint">Use a CSV with region and amount columns. Up to 5 MiB.</p>
+            <p class="hint">Use column names from your CSV. Leave the request blank for region and amount. Up to 5 MiB.</p>
             <button class="primary" type="submit">Create plan</button>
           </form>
           <button class="subtle" id="sample" type="button">Use sample CSV <span aria-hidden="true">↗</span></button>
@@ -59,7 +61,7 @@
             </div>
             <ol class="plan">
               <li id="policy-step"></li>
-              <li>Add amounts by region and sort the totals by region.</li>
+              <li id="calculation-step"></li>
               <li>Recalculate the totals and row counts before publishing.</li>
             </ol>
             <form id="review-form" class="review">
@@ -80,7 +82,7 @@
             <p id="result-summary"></p>
             <table id="totals" hidden>
               <caption class="sr-only">Verified totals by region</caption>
-              <thead><tr><th scope="col">Region</th><th scope="col">Total</th></tr></thead>
+              <thead><tr><th scope="col" id="group-heading">Region</th><th scope="col">Total</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>

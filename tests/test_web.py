@@ -117,3 +117,37 @@ class BrowserApiTests(unittest.TestCase):
         self.assertEqual(self.http("POST", "/api/runs", b"invalid", headers)[0], 422)
         status, run = self.http("POST", "/api/runs", b"region,amount\nWest,7\n", headers)
         self.assertEqual((status, run["input_name"], run["state"]), (201, "my sales.csv", "awaiting_approval"))
+
+    def test_custom_goal_uses_saved_columns_and_replays_safely(self):
+        headers = {
+            "X-Athena-File": "orders.csv",
+            "X-Athena-Goal": "Sum%20revenue%20by%20city",
+            "Idempotency-Key": "orders-1",
+        }
+        raw = b"City,Order,Revenue\nGoa,1,12.50\nGoa,2,2.25\nPune,3,9\nPune,4,\n"
+        status, run = self.http("POST", "/api/runs", raw, headers)
+        self.assertEqual(status, 201)
+        self.assertEqual(run["request"]["group_by"], "City")
+        self.assertEqual(run["request"]["amount"], "Revenue")
+        self.assertEqual(self.http("POST", "/api/runs", raw, headers), (200, run))
+        self.assertEqual(self.http("POST", "/api/runs", raw + b"Goa,5,2\n", headers)[0], 409)
+        self.assertEqual(len(self.http("GET", "/api/runs")[1]), 1)
+        path = "/api/runs/" + run["id"]
+        self.assertEqual(self.http("POST", path + "/approve", b'{"version":1}')[0], 200)
+        subprocess.run(
+            [sys.executable, "runs.py", "--db", str(self.database), "worker"],
+            cwd=ROOT, check=True, capture_output=True,
+        )
+        final = self.http("GET", path)[1]
+        self.assertEqual(final["state"], "verified")
+        self.assertEqual(final["outcome"]["excluded"], 1)
+        self.assertEqual(final["outcome"]["totals"], [
+            {"region": "Goa", "total": "14.75"}, {"region": "Pune", "total": "9.00"},
+        ])
+
+    def test_unsupported_requests_do_not_create_runs(self):
+        for goal in ("Average revenue by city", "Sum cost by city", "Sum city by city"):
+            headers = {"X-Athena-File": "orders.csv", "X-Athena-Goal": goal, "Idempotency-Key": "a"}
+            status, _ = self.http("POST", "/api/runs", b"city,revenue\nPune,9\n", headers)
+            self.assertEqual(status, 422)
+        self.assertEqual(self.http("GET", "/api/runs")[1], [])

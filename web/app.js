@@ -74,6 +74,10 @@ function renderRun(run) {
   status.dataset.state = run.state;
 
   const plan = run.plans.at(-1);
+  const group = run.request?.group_by ?? "region";
+  const measure = run.request?.amount ?? "amount";
+  element("calculation-step").textContent = `Sum “${measure}” by “${group}” and sort by “${group}”.`;
+  element("group-heading").textContent = run.request?.group_by ?? "Region";
   element("version").textContent = `Version ${plan.version}`;
   element("policy-step").textContent = plan.blank_policy === "reject"
     ? "Send the run to review if any amount is blank."
@@ -154,10 +158,23 @@ async function review(action) {
 
 element("status").tabIndex = -1;
 element("sample").addEventListener("click", () => doAction(() => createRun("/api/runs/sample")));
+let uploadKey = crypto.randomUUID();
+element("upload-form").addEventListener("input", () => {
+  uploadKey = crypto.randomUUID();
+});
 element("upload-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const file = element("source").files[0];
-  doAction(() => createRun("/api/runs", file, { "X-Athena-File": encodeURIComponent(file.name) }));
+  const goal = element("goal").value.trim();
+  const headers = { "X-Athena-File": encodeURIComponent(file.name) };
+  if (goal) {
+    headers["X-Athena-Goal"] = encodeURIComponent(goal);
+    headers["Idempotency-Key"] = uploadKey;
+  }
+  doAction(async () => {
+    await createRun("/api/runs", file, headers);
+    uploadKey = crypto.randomUUID();
+  });
 });
 element("policy").addEventListener("change", updateButtons);
 element("review-form").addEventListener("submit", (event) => {
