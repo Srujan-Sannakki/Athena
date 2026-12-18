@@ -121,3 +121,17 @@ Gemini selects the operations. The worker validates the saved dependencies, chec
 ### Gemini plan review
 
 The web checkbox enables two separate calls to the same model. The Reviewer receives the goal, headers and validated Planner draft. It can agree, propose a replacement or ask for clarification. Athena checks the replacement against the same tool and column rules and stores both versions with a successful run. Review the final proposal before approval. Agreement does not guarantee correct interpretation. Failed reviews stop creation. API clients opt into review by adding `X-Athena-Review: consent` alongside Gemini consent.
+
+## Agent Manager
+
+Before approval, the dashboard shows which local roles will handle the plan.
+For CSV, the Analyst checks totals before the selected Ranking and Summary roles
+can read them. For notes, the Reader passes lines to the Extractor. The Verifier
+receives both the lines and extracted actions. Intermediate results stay in memory
+for that execution only. The final activity log records sources, attempts and status.
+
+The manager allows four roles and two concurrent workers per execution. Only
+timeouts and connection errors get one retry of the affected role. A rejected
+check or exhausted retry blocks publication. A process crash may replay the whole
+approved workflow after its lease expires. The manager runs local functions only.
+Gemini planning happens separately before approval and is never retried by the manager.

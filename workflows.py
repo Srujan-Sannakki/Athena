@@ -2,7 +2,7 @@
 
 import json
 import re
-from graphlib import TopologicalSorter
+from manager import AgentManager, Job
 from hashlib import sha256
 
 from runs import evaluate
@@ -75,11 +75,17 @@ def run_workflow(run):
     spec = json.loads(run["specification"])
     if "graph" in spec:
         return execute_graph(run, spec["graph"], evaluate)
-    tasks = REGISTRY[spec.get("mode", "data")]
-    order = TopologicalSorter({name: deps for name, (deps, _) in tasks.items()}).static_order()
-    results = {}
-    for name in order:
-        dependencies, tool = tasks[name]
-        inputs = [results[parent] for parent in dependencies] if dependencies else [run]
-        results[name] = tool(*inputs)
-    return results[next(reversed(tasks))]
+    if spec.get("mode", "data") == "data":
+        return AgentManager({"Analyst": Job((), next(iter(REGISTRY["data"])),
+                                            lambda: evaluate(run))}).run(lambda m: m["Analyst"])
+    if spec.get("mode") != "document":
+        return "needs_review", {"failures": ["Unknown workflow."]}
+    jobs = {}
+    roles = dict(zip(REGISTRY["document"], ("Reader", "Extractor", "Verifier"), strict=True))
+    for name, (dependencies, tool) in REGISTRY["document"].items():
+        role = roles[name]
+        def execute(*args, fn=tool, final=role == "Verifier"):
+            value = fn(*(args or (run,)))
+            return value if final else ("completed", value)
+        jobs[role] = Job(tuple(roles[d] for d in dependencies), name, execute)
+    return AgentManager(jobs).run(lambda m: m["Verifier"])

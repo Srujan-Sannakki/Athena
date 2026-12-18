@@ -74,6 +74,10 @@ function renderRun(run) {
   status.dataset.state = run.state;
 
   const notes = run.request?.mode === "document";
+  const roles = notes ? ["Reader", "Extractor", "Verifier"]
+    : [...new Set((run.request?.graph || [{role: "Analyst"}]).map(task => task.role))];
+  element("assignments").textContent = notes ? roles.join(" → ")
+    : roles.length > 1 ? "Analyst → " + roles.slice(1).join(" + ") : roles[0];
   element("note-plan").hidden = !notes;
   element("csv-plan").hidden = notes;
   element("policy").parentElement.hidden = notes;
@@ -118,7 +122,9 @@ function renderRun(run) {
     const time = document.createElement("small");
     time.textContent = entry.started + " → " + entry.finished;
     time.style.overflowWrap = "anywhere";
-    item.textContent = entry.role + " · " + entry.status + " · " + entry.message;
+    const route = entry.sources?.length ? entry.sources.join(" + ") + " → " : "";
+    const attempt = entry.attempt ? " · Attempt " + entry.attempt : "";
+    item.textContent = route + entry.role + attempt + " · " + entry.status + " · " + entry.message;
     item.append(document.createElement("br"), time);
     return item;
   }));

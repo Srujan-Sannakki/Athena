@@ -23,3 +23,12 @@ class ModeTests(unittest.TestCase):
         outcome["actions"][0]["action"] = "Changed"
         self.assertEqual(check_notes(raw.decode().splitlines(), outcome["actions"])[0], "needs_review")
         self.assertEqual(check_notes([], [])[0], "needs_review")
+
+    def test_manager_routes_document(self):
+        raw = b"Action: Send draft"
+        row = {"input_bytes": raw, "input_sha256": sha256(raw).hexdigest(),
+               "specification": '{"mode":"document"}'}
+        state, result = run_workflow(row)
+        self.assertEqual(state, "verified")
+        self.assertEqual([e["role"] for e in result["agent_log"]], ["Reader", "Extractor", "Verifier"])
+        self.assertEqual(result["agent_log"][-1]["sources"], ("Reader", "Extractor"))

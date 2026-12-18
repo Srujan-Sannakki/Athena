@@ -65,3 +65,32 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(state, "needs_review")
         self.assertNotIn("insights", outcome)
         self.assertEqual(outcome["agent_log"][-1]["status"], "failed")
+
+    def test_retry_only_unavailable_role(self):
+        from unittest.mock import patch
+        from orchestration import summarize
+        calls = []
+
+        def flaky(tool, groups):
+            calls.append(tool)
+            if tool == "grand_total" and calls.count(tool) == 1:
+                raise TimeoutError
+            return summarize(tool, groups)
+
+        with patch("orchestration.summarize", flaky):
+            state, outcome = self.execute(b"City,Revenue\nGoa,10\n")
+        self.assertEqual(state, "verified")
+        self.assertCountEqual(calls, ["highest", "lowest", "grand_total", "grand_total"])
+        self.assertEqual([e["status"] for e in outcome["agent_log"][-2:]], ["retrying", "completed"])
+
+    def test_retry_limit_and_verification_gate(self):
+        from unittest.mock import patch
+        raw = b"City,Revenue\nGoa,10\nGoa,\n"
+        with patch("orchestration.summarize", side_effect=TimeoutError) as tool:
+            state, result = self.execute(raw, "reject")
+            tool.assert_not_called()
+            self.assertEqual(state, "needs_review")
+            state, result = self.execute(raw)
+            self.assertEqual(state, "needs_review")
+            self.assertEqual(tool.call_count, 4)
+            self.assertNotIn("insights", result)
