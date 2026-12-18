@@ -4,9 +4,9 @@ Athena is a workflow engine for turning a request into a plan you can review, ap
 
 The longer-term goal is to coordinate people, AI agents, and tools in workflows that can recover from interruptions. A run should retain the approved plan, resume eligible work after a worker stops, and publish a single accepted result with evidence of what was checked.
 
-## Current milestone
+## Terminal workflows
 
-Athena runs one local workflow in the terminal using only Python's standard library. It reads a CSV, asks for approval, totals amounts by region, and independently recalculates the totals and row counts before emitting the result. The included example gives you a result you can check by hand.
+Athena runs one local workflow in the terminal using only Python's standard library. You can try it interactively or save a run across sessions. It reads a CSV, asks for approval, totals amounts by region, and independently recalculates the totals and row counts before emitting the result. The included example gives you a result you can check by hand.
 
 ## Try it
 
@@ -26,10 +26,35 @@ python3 -m unittest discover -s tests -v
 
 The second command deliberately changes a total. Approve the demo to see Athena mark it as needing review and emit no result.
 
+## Save and revisit a run
+
+Each command opens the same SQLite database, stored locally as `.athena.sqlite3`. Start by submitting the sample and copy the `id` from the response.
+
+```sh
+python3 runs.py submit examples/sales.csv
+```
+
+Replace `RUN_ID` with that ID in the commands below. The first edit changes the blank-amount rule to reject the file. Approving version 1 then fails because version 2 is current. The next edit restores the exclusion rule as version 3.
+
+```sh
+python3 runs.py revise RUN_ID 1 --blanks reject
+python3 runs.py approve RUN_ID 1
+python3 runs.py revise RUN_ID 2 --blanks exclude
+python3 runs.py approve RUN_ID 3
+python3 runs.py execute RUN_ID
+python3 runs.py show RUN_ID
+```
+
+`show` prints each plan version, the approval timestamp for the approved version, and the saved outcome. Athena stores a copy of the input at submission, so editing the original CSV later cannot change what the approved run reads. Use `--db PATH` before the command to select a different database.
+
+SQLite supports this local walkthrough without a server. A separate worker process and the PostgreSQL queue are later milestones.
+
 ## What to read first
 
 - `examples/sales.csv` contains the four sample rows.
 - `athena.py` reads and validates the CSV, displays the plan, waits for approval, calculates totals, and checks the result. The calculator uses integer cents. Verification uses decimal arithmetic and reads the same approved input bytes again.
+- `runs.py` saves the input snapshot, versions, approval, and outcome in SQLite.
+- `tests/test_runs.py` tests the saved workflow using a new Python process for every command.
 - `tests/test_athena.py` covers approval, cancellation, verification failure, and input handling.
 
-Inputs are UTF-8 CSV files up to 5 MiB. The header contains `region` and `amount`. Blank amounts are counted and excluded, and malformed amounts stop the run. Approval lives only for the current terminal invocation. Persistent runs and versioned plan review are the next milestone.
+Inputs are UTF-8 CSV files up to 5 MiB. The header contains `region` and `amount`. Blank amounts are counted and excluded, and malformed amounts stop the run. The interactive demo keeps approval in the current invocation. Use the saved-run commands to keep the plan history, approval, and outcome.

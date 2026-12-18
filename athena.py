@@ -24,6 +24,14 @@ class Result:
     excluded: int
 
 
+def read_input(path: Path) -> bytes:
+    with path.open("rb") as source:
+        raw = source.read(MAX_INPUT_BYTES + 1)
+    if len(raw) > MAX_INPUT_BYTES:
+        raise ValueError("Input exceeds 5 MiB.")
+    return raw
+
+
 def read_rows(raw: bytes) -> list[tuple[str, str]]:
     stream = StringIO(raw.decode("utf-8-sig"), newline="")
     reader = csv.reader(stream, strict=True)
@@ -96,10 +104,7 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        with args.input.open("rb") as source:
-            raw = source.read(MAX_INPUT_BYTES + 1)
-        if len(raw) > MAX_INPUT_BYTES:
-            raise ValueError("Input exceeds 5 MiB.")
+        raw = read_input(args.input)
         rows = read_rows(raw)
     except (OSError, ValueError, csv.Error) as error:
         print(f"Input rejected: {error}", file=sys.stderr)
