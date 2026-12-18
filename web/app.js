@@ -1,0 +1,195 @@
+"use strict";
+
+const element = (id) => document.getElementById(id);
+const statuses = {
+  awaiting_approval: "Awaiting approval",
+  approved: "Queued",
+  running: "Running",
+  ready_to_retry: "Waiting for retry",
+  verified: "Verified",
+  needs_review: "Needs review",
+};
+
+let currentRun = null;
+let busy = false;
+
+async function request(path, options = {}) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error || "The request failed.");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function post(path, body, headers = {}) {
+  return request(path, {
+    method: "POST",
+    body,
+    headers: { "X-Athena-Request": "1", ...headers },
+  });
+}
+
+function setError(message = "") {
+  element("error").textContent = message;
+  element("error").hidden = !message;
+}
+
+function updateButtons() {
+  const hasSelection = currentRun?.state === "awaiting_approval";
+  for (const button of document.querySelectorAll("form button, #sample")) {
+    button.disabled = busy;
+  }
+  element("revise").disabled = busy || !hasSelection
+    || element("policy").value === currentRun.plans.at(-1).blank_policy;
+  element("approve").disabled = busy || !hasSelection
+    || element("policy").value !== currentRun.plans.at(-1).blank_policy;
+}
+
+async function doAction(action) {
+  if (busy) return;
+  busy = true;
+  updateButtons();
+  setError();
+  try {
+    await action();
+  } catch (error) {
+    setError(error.message);
+  } finally {
+    busy = false;
+    updateButtons();
+  }
+}
+
+function renderRun(run) {
+  currentRun = run;
+  element("empty").hidden = true;
+  element("run").hidden = false;
+  element("run-title").textContent = run.input_name;
+  const status = element("status");
+  const stateLabel = statuses[run.state] || run.state;
+  if (status.textContent !== stateLabel) status.textContent = stateLabel;
+  status.dataset.state = run.state;
+
+  const plan = run.plans.at(-1);
+  element("version").textContent = `Version ${plan.version}`;
+  element("policy-step").textContent = plan.blank_policy === "reject"
+    ? "Send the run to review if any amount is blank."
+    : "Exclude rows with blank amounts and report how many were excluded.";
+  element("review-form").hidden = run.state !== "awaiting_approval";
+  element("policy").value = plan.blank_policy;
+  element("digest").textContent = run.input_sha256;
+  element("attempts").textContent = run.attempts;
+
+  const versions = run.plans.map((entry) => {
+    const item = document.createElement("li");
+    const policy = entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
+    const approval = entry.approved_at ? ` · Approved ${entry.approved_at} UTC` : "";
+    item.textContent = `Version ${entry.version} · ${policy}${approval}`;
+    return item;
+  });
+  element("versions").replaceChildren(...versions);
+
+  element("result-section").hidden = !run.outcome;
+  element("totals").hidden = run.state !== "verified";
+  const body = element("totals").tBodies[0];
+  body.replaceChildren();
+  if (run.state === "verified") {
+    element("result-summary").textContent =
+      `Totals and row counts verified. ${run.outcome.included} included · ${run.outcome.excluded} excluded.`;
+    for (const { region, total } of run.outcome.totals) {
+      const row = body.insertRow();
+      row.insertCell().textContent = region;
+      row.insertCell().textContent = total;
+    }
+  } else if (run.outcome) {
+    element("result-summary").textContent = run.outcome.failures.join(" ");
+  }
+  updateButtons();
+}
+
+async function refreshHistory() {
+  const runs = await request("/api/runs");
+  element("history-empty").hidden = runs.length > 0;
+  element("history").replaceChildren(...runs.map((run) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = run.input_name;
+    button.setAttribute("aria-current", String(run.id === currentRun?.id));
+    button.addEventListener("click", () => doAction(async () => {
+      renderRun(await request(`/api/runs/${run.id}`));
+      for (const link of element("history").querySelectorAll("button")) {
+        link.setAttribute("aria-current", String(link === button));
+      }
+    }));
+    item.append(button);
+    return item;
+  }));
+  return runs;
+}
+
+async function createRun(path, body, headers) {
+  renderRun(await post(path, body, headers));
+  await refreshHistory();
+  element("status").focus();
+}
+
+async function review(action) {
+  const runId = currentRun.id;
+  const data = { version: currentRun.current_version };
+  if (action === "revise") data.blank_policy = element("policy").value;
+  try {
+    renderRun(await post(`/api/runs/${runId}/${action}`, JSON.stringify(data)));
+    if (action === "approve") element("status").focus();
+  } catch (error) {
+    if (error.status === 409) {
+      renderRun(await request(`/api/runs/${runId}`));
+    }
+    throw error;
+  }
+}
+
+element("status").tabIndex = -1;
+element("sample").addEventListener("click", () => doAction(() => createRun("/api/runs/sample")));
+element("upload-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const file = element("source").files[0];
+  doAction(() => createRun("/api/runs", file, { "X-Athena-File": encodeURIComponent(file.name) }));
+});
+element("policy").addEventListener("change", updateButtons);
+element("review-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  doAction(() => review("revise"));
+});
+element("approve").addEventListener("click", () => doAction(() => review("approve")));
+
+doAction(async () => {
+  const runs = await refreshHistory();
+  if (runs.length) {
+    renderRun(await request(`/api/runs/${runs[0].id}`));
+    element("history").querySelector("button").setAttribute("aria-current", "true");
+  }
+});
+
+let polling = false;
+window.setInterval(async () => {
+  if (busy || polling || !["approved", "running", "ready_to_retry"].includes(currentRun?.state)) {
+    return;
+  }
+  polling = true;
+  const selected = currentRun;
+  try {
+    const run = await request(`/api/runs/${selected.id}`);
+    if (currentRun === selected && !busy) {
+      renderRun(run);
+      setError();
+    }
+  } catch (error) {
+    if (currentRun === selected && !busy) setError(error.message);
+  } finally {
+    polling = false;
+  }
+}, 1000);

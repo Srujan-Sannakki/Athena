@@ -4,6 +4,18 @@ Athena is a workflow engine for turning a request into a plan you can review, ap
 
 The longer-term goal is to coordinate people, AI agents, and tools in workflows that can recover from interruptions. A run should retain the approved plan, resume eligible work after a worker stops, and publish a single accepted result with evidence of what was checked.
 
+## Use Athena in the browser
+
+From this folder, start the local page and a separate worker with one command.
+
+```sh
+python3 web_app.py
+```
+
+Open [Athena locally](http://127.0.0.1:8000). Choose **Use sample CSV** or upload your own file, review the plan, then choose **Approve plan**. To change how blank amounts are handled, choose a new rule and save the revision first. The page follows the run until it can show verified totals or a reason the result needs review.
+
+The page uses the same local database as the terminal commands. Press Ctrl+C in the terminal to stop both the page and its worker. Use `--port` if port 8000 is already in use. This single-user interface listens on loopback and uses Python, HTML, CSS, and JavaScript without additional packages.
+
 ## Terminal workflows
 
 Athena runs one local workflow in the terminal using only Python's standard library. You can try it interactively or save a run across sessions. It reads a CSV, asks for approval, totals amounts by region, and independently recalculates the totals and row counts before emitting the result. The included example gives you a result you can check by hand.
@@ -59,7 +71,7 @@ The worker claims one available approved run, publishes its checked result, and 
 
 A claim lasts 30 seconds by default. If a worker exits before publishing, the run becomes `ready_to_retry` after the claim expires. Run another worker to retry. Athena accepts a result only while its worker still holds the current unexpired claim. A worker that lost its claim may have done the calculation, but it cannot save an outcome.
 
-The recovery test kills a separate process after it has claimed work, waits for expiry, and verifies that a replacement finishes the job. This milestone uses SQLite with a one-job worker and fixed-duration claims. Continuous scheduling, claim renewal, and PostgreSQL are future work.
+The recovery test kills a separate process after it has claimed work, waits for expiry, and verifies that a replacement finishes the job. Add `--watch` to the worker command to keep it listening for more approved runs until you stop it. Claim renewal and PostgreSQL are future work.
 
 ## What to read first
 

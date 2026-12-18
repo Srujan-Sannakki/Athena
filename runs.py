@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
+import time
 from uuid import uuid4
 
 from athena import calculate, format_amount, read_input, read_rows, verify
@@ -44,13 +45,16 @@ CREATE TABLE IF NOT EXISTS leases (
 
 
 def submit(connection, path: Path) -> str:
-    raw = read_input(path)
+    return submit_bytes(connection, path.name, read_input(path))
+
+
+def submit_bytes(connection, name: str, raw: bytes) -> str:
     read_rows(raw)
     run_id = uuid4().hex
     connection.execute(
         """INSERT INTO runs (id, input_name, input_bytes, input_sha256, current_version, state)
            VALUES (?, ?, ?, ?, 1, 'awaiting_approval')""",
-        (run_id, path.name, raw, sha256(raw).hexdigest()),
+        (run_id, name, raw, sha256(raw).hexdigest()),
     )
     connection.execute(
         "INSERT INTO plans (run_id, version, blank_policy) VALUES (?, 1, 'exclude')",
@@ -196,6 +200,7 @@ def main() -> int:
     approval.add_argument("version", type=int)
     commands.add_parser("execute", help="run the saved plan after approval").add_argument("run_id")
     worker = commands.add_parser("worker", help="claim and process one available approved run")
+    worker.add_argument("--watch", action="store_true", help="keep polling for approved runs")
     worker.add_argument(
         "--lease-seconds", type=int, default=DEFAULT_LEASE_SECONDS,
         help="how long the worker's claim lasts (default: 30 seconds)",
@@ -212,6 +217,15 @@ def main() -> int:
             if args.command in {"execute", "worker"}:
                 run_id = args.run_id if args.command == "execute" else None
                 lease_seconds = args.lease_seconds if args.command == "worker" else DEFAULT_LEASE_SECONDS
+                if args.command == "worker" and args.watch:
+                    while True:
+                        pending = claim(connection, None, lease_seconds)
+                        if pending is None:
+                            time.sleep(0.5)
+                            continue
+                        state, outcome = evaluate(pending)
+                        accepted = publish(connection, pending, state, outcome)
+                        print(f"{pending['id']}: {state if accepted else 'claim expired'}", flush=True)
                 run = claim(connection, run_id, lease_seconds)
                 if run is None:
                     if run_id is not None:
