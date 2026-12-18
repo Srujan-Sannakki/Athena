@@ -10,9 +10,13 @@ Run `bash start-mac.sh` from this folder with Python 3.11+, Homebrew and interne
 
 Set ATHENA_DATABASE_URL to a dedicated PostgreSQL connection string to use an existing server. To run the integration test, set ATHENA_TEST_DATABASE_URL to a separate disposable database and run `.venv/bin/python -m unittest discover -s tests -v`.
 
-### Optional OpenAI planning
+### Optional Gemini planning
 
-Set OPENAI_API_KEY in your local environment before startup. The upload form then offers a consent checkbox. The selected goal and headers go to OpenAI before approval. The API key is billed separately. ATHENA_MODEL defaults to gpt-4.1-mini. The only supported operation is a grouped sum. Inspect the selected columns before approving. The sample button always uses local planning.
+Create a key for a **Free Tier** project in [Google AI Studio](https://aistudio.google.com/api-keys). Check the project tier before using the key. Athena cannot detect billing status. Google may use free-tier inputs and outputs for product improvement.
+
+Run `bash start-mac.sh --gemini` and enter the key at the hidden prompt. You can also set GEMINI_API_KEY in your local environment. Athena uses Gemini 3.1 Flash-Lite through HTTPX and keeps the key on the server.
+
+Upload `examples/orders.csv`, ask “How much revenue did each city generate?”, and select the Gemini checkbox before creating the plan. Only the goal and header names are sent as user data. Check the proposed columns before approving. Calculations stay local. The sample button and unchecked requests use local planning. A quota error stops planning without switching providers or automatically retrying.
 
 ## Original SQLite browser mode
 

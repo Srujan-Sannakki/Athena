@@ -169,10 +169,10 @@ element("upload-form").addEventListener("submit", (event) => {
   const headers = { "X-Athena-File": encodeURIComponent(file.name) };
   if (element("use-model").checked) {
     if (!goal) {
-      setError("Enter a request for OpenAI to plan.");
+      setError("Enter a request for Gemini to plan.");
       return;
     }
-    headers["X-Athena-OpenAI"] = "consent";
+    headers["X-Athena-Gemini"] = "consent";
   }
   if (goal) {
     headers["X-Athena-Goal"] = encodeURIComponent(goal);
@@ -193,7 +193,7 @@ element("approve").addEventListener("click", () => doAction(() => review("approv
 
 doAction(async () => {
   const capabilities = await fetch("/api/capabilities");
-  if (capabilities.ok && (await capabilities.json()).openai) element("model-option").hidden = false;
+  if (capabilities.ok && (await capabilities.json()).gemini) element("model-option").hidden = false;
   const runs = await refreshHistory();
   if (runs.length) {
     renderRun(await request(`/api/runs/${runs[0].id}`));

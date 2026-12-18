@@ -22,4 +22,13 @@ if [[ -z "${ATHENA_DATABASE_URL:-}" ]]; then
     export PGHOST="$base" PGPORT=55432
     export ATHENA_DATABASE_URL="dbname=postgres"
 fi
+if [[ "${1:-}" == "--gemini" && -z "${GEMINI_API_KEY:-}" ]]; then
+    read -r -s -p "Gemini API key from your free-tier project (hidden): " GEMINI_API_KEY
+    echo
+    if [[ -z "$GEMINI_API_KEY" ]]; then
+        echo "Missing Gemini API key." >&2
+        exit 1
+    fi
+    export GEMINI_API_KEY
+fi
 .venv/bin/python -m uvicorn backend:app --host 127.0.0.1 --port 8000

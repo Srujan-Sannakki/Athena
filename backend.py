@@ -139,7 +139,7 @@ def details(db, run_id):
 
 @app.get("/api/capabilities")
 def capabilities():
-    return {"openai": bool(os.getenv("OPENAI_API_KEY"))}
+    return {"gemini": bool(os.getenv("GEMINI_API_KEY"))}
 
 
 @app.get("/api/runs")
@@ -156,7 +156,7 @@ def show(run_id: str):
 
 def create(name, raw, goal, key, use_model):
     digest = sha256(raw).hexdigest()
-    fingerprint = sha256(json.dumps([name, digest, goal, use_model]).encode()).hexdigest()
+    fingerprint = sha256(json.dumps([name, digest, goal, "gemini" if use_model else False]).encode()).hexdigest()
     with connect() as db:
         if key:
             db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
@@ -200,7 +200,7 @@ async def upload(request: Request):
     name = unquote(headers.get("x-athena-file", ""))
     goal = unquote(headers.get("x-athena-goal", ""))
     key = headers.get("idempotency-key")
-    use_model = headers.get("x-athena-openai") == "consent"
+    use_model = headers.get("x-athena-gemini") == "consent"
     if not name.lower().endswith(".csv") or "/" in name or "\\" in name or len(name) > 255:
         raise Problem("Choose a CSV file.")
     if (goal or use_model) and not (key and 1 <= len(key) <= 128):

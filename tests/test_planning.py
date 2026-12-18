@@ -25,3 +25,23 @@ class ModelTests(unittest.TestCase):
             generate = Mock(return_value={"operation": operation, "group_by": group, "amount": "Revenue"})
             with self.assertRaises(ValueError):
                 plan_with_model(self.goal, self.raw, consent=True, generate=generate)
+
+    def test_gemini_request_and_quota(self):
+        import json
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", GEMINI_API_KEY="fake"), patch("httpx.post") as post:
+            response = post.return_value
+            response.status_code = 200
+            proposal = {"operation": "sum", "group_by": "City", "amount": "Revenue"}
+            response.json.return_value = {"candidates": [{
+                "finishReason": "STOP", "content": {"parts": [{"text": json.dumps(proposal)}]},
+            }]}
+            plan = plan_with_model(self.goal, self.raw, consent=True)
+            self.assertEqual(plan["planner"], "gemini")
+            self.assertNotIn("PrivateValue", str(post.call_args))
+            self.assertEqual(post.call_args.kwargs["headers"]["x-goog-api-key"], "fake")
+            response.status_code = 429
+            with self.assertRaisesRegex(RuntimeError, "quota"):
+                plan_with_model(self.goal, self.raw, consent=True)
+            self.assertEqual(post.call_count, 2)
