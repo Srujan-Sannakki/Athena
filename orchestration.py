@@ -1,5 +1,8 @@
 """Validate the proposed graph and pass checked totals to local specialists."""
 
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from types import MappingProxyType
 from decimal import Decimal
 from graphlib import TopologicalSorter
 
@@ -54,11 +57,44 @@ def execute_graph(run, tasks, calculate_checked):
         ])
     except (KeyError, TypeError, ValueError):
         return "needs_review", {"failures": ["Invalid saved workflow."]}
+    def timestamp():
+        return datetime.now(timezone.utc).isoformat()
+
+    started = timestamp()
     state, result = calculate_checked(run)
+    log = [{"role": "Analyst", "started": started, "finished": timestamp(),
+            "status": state, "message": "CSV → grouped totals and row count checks"}]
+    result["agent_log"] = log
     if state != "verified":
         return state, result
-    result["insights"] = [
-        {"tool": task["tool"], "value": summarize(task["tool"], result["totals"])}
-        for task in graph[1:]
-    ]
+
+    totals = tuple(MappingProxyType(dict(row)) for row in result["totals"])
+    assignments = {}
+    for task in graph[1:]:
+        assignments.setdefault(task["role"], []).append(task["tool"])
+
+    def work(role, tools):
+        entry = {"role": role, "started": timestamp(),
+                 "message": f"Analyst sent {len(totals)} verified groups → {', '.join(tools)}"}
+        try:
+            answers = {tool: summarize(tool, totals) for tool in tools}
+            entry["status"] = "completed"
+        except Exception:
+            answers = {}
+            entry["status"] = "failed"
+        entry["finished"] = timestamp()
+        return entry, answers
+
+    values = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(work, role, tuple(tools)) for role, tools in assignments.items()]
+        for job in jobs:
+            entry, answers = job.result()
+            log.append(entry)
+            values.update(answers)
+    failures = [f"{item['role']} failed." for item in log if item["status"] == "failed"]
+    if failures:
+        return "needs_review", {"failures": failures, "agent_log": log}
+    result["insights"] = [{"tool": task["tool"], "value": values[task["tool"]]}
+                          for task in graph[1:]]
     return state, result

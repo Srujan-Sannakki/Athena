@@ -103,6 +103,17 @@ function renderRun(run) {
   element("policy").value = plan.blank_policy;
   element("digest").textContent = run.input_sha256;
   element("attempts").textContent = run.attempts;
+  const activity = run.outcome?.agent_log || [];
+  element("agent-section").hidden = !activity.length;
+  element("agent-log").replaceChildren(...activity.map(entry => {
+    const item = document.createElement("li");
+    const time = document.createElement("small");
+    time.textContent = entry.started + " → " + entry.finished;
+    time.style.overflowWrap = "anywhere";
+    item.textContent = entry.role + " · " + entry.status + " · " + entry.message;
+    item.append(document.createElement("br"), time);
+    return item;
+  }));
 
   const versions = run.plans.map((entry) => {
     const item = document.createElement("li");

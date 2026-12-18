@@ -40,3 +40,28 @@ class GraphTests(unittest.TestCase):
                       [root, {"tool": "unknown", "depends_on": ["totals"]}]]:
             with self.assertRaises(ValueError):
                 validate_graph(tasks)
+
+    def test_parallel_handoff(self):
+        from threading import Barrier
+        from unittest.mock import patch
+        from orchestration import summarize
+        ready = Barrier(2)
+
+        def synchronized(tool, totals):
+            if tool in ("highest", "grand_total"):
+                ready.wait(timeout=3)
+            return summarize(tool, totals)
+
+        with patch("orchestration.summarize", synchronized):
+            state, outcome = self.execute(b"City,Revenue\nGoa,1\n")
+        self.assertEqual(state, "verified")
+        self.assertEqual([e["role"] for e in outcome["agent_log"]],
+                         ["Analyst", "Ranking", "Summary"])
+
+    def test_failure_blocks_publication(self):
+        from unittest.mock import patch
+        with patch("orchestration.summarize", side_effect=ValueError):
+            state, outcome = self.execute(b"City,Revenue\nGoa,1\n")
+        self.assertEqual(state, "needs_review")
+        self.assertNotIn("insights", outcome)
+        self.assertEqual(outcome["agent_log"][-1]["status"], "failed")
