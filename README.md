@@ -47,13 +47,25 @@ python3 runs.py show RUN_ID
 
 `show` prints each plan version, the approval timestamp for the approved version, and the saved outcome. Athena stores a copy of the input at submission, so editing the original CSV later cannot change what the approved run reads. Use `--db PATH` before the command to select a different database.
 
-SQLite supports this local walkthrough without a server. A separate worker process and the PostgreSQL queue are later milestones.
+## Run an approved job in a separate terminal
+
+Submit and approve a new run in one terminal. In a second terminal opened in the same project folder, run:
+
+```sh
+python3 runs.py worker
+```
+
+The worker claims one available approved run, publishes its checked result, and exits. You can view the outcome and attempt count with `python3 runs.py show RUN_ID`.
+
+A claim lasts 30 seconds by default. If a worker exits before publishing, the run becomes `ready_to_retry` after the claim expires. Run another worker to retry. Athena accepts a result only while its worker still holds the current unexpired claim. A worker that lost its claim may have done the calculation, but it cannot save an outcome.
+
+The recovery test kills a separate process after it has claimed work, waits for expiry, and verifies that a replacement finishes the job. This milestone uses SQLite with a one-job worker and fixed-duration claims. Continuous scheduling, claim renewal, and PostgreSQL are future work.
 
 ## What to read first
 
 - `examples/sales.csv` contains the four sample rows.
 - `athena.py` reads and validates the CSV, displays the plan, waits for approval, calculates totals, and checks the result. The calculator uses integer cents. Verification uses decimal arithmetic and reads the same approved input bytes again.
-- `runs.py` saves the input snapshot, versions, approval, and outcome in SQLite.
+- `runs.py` saves the input snapshot, versions, approval, and outcome in SQLite. It also manages claims and only accepts the current worker's result.
 - `tests/test_runs.py` tests the saved workflow using a new Python process for every command.
 - `tests/test_athena.py` covers approval, cancellation, verification failure, and input handling.
 
