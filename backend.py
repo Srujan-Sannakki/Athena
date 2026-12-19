@@ -22,7 +22,8 @@ from athena import MAX_INPUT_BYTES, read_rows
 from planning import plan_totals, plan_with_model
 from runs import POLICIES
 from monitoring import monitor
-from research import repository, STEPS, DEFAULT
+from research import repository, steps, DEFAULT
+from web_sources import public_url
 from workflows import MODES, REGISTRY, resolve_mode, run_workflow
 
 
@@ -176,7 +177,7 @@ def call_history():
 
 @app.get("/api/capabilities")
 def capabilities():
-    return {"modes": {**MODES, "research": "GitHub Research"}, "gemini": bool(os.getenv("GEMINI_API_KEY"))}
+    return {"modes": {**MODES, "research": "Research"}, "gemini": bool(os.getenv("GEMINI_API_KEY"))}
 
 
 @app.get("/api/runs")
@@ -191,19 +192,33 @@ def show(run_id: str):
         return details(db, run_id)
 
 
-def create(name, raw, goal, key, use_model, mode="auto", review=False):
+def create(name, raw, goal, key, use_model, mode="auto", review=False, extended=False):
     try:
         if mode == "research":
             if not use_model or not os.getenv("GEMINI_API_KEY"):
                 raise ValueError("Start with --gemini and allow the two research calls.")
-            name = repository(raw.decode())
+            url = raw.decode()
+            kind = "legacy"
+            if not url and extended:
+                if not goal:
+                    raise ValueError("Enter a search question or public URL.")
+                kind, name = "web", goal[:100]
+            else:
+                try:
+                    name = repository(url)
+                    if extended:
+                        kind = "github"
+                except ValueError:
+                    if not extended:
+                        raise
+                    kind, name = "page", public_url(url).hostname
             selected = mode
         else:
             selected = resolve_mode(mode, name, goal, use_model)
     except ValueError as error:
         raise Problem(str(error)) from error
     digest = sha256(raw).hexdigest()
-    fingerprint = sha256(json.dumps([name, digest, goal, "review" if review else "gemini" if use_model else False]).encode()).hexdigest()
+    fingerprint = sha256(json.dumps([name, digest, goal, "review" if review else "gemini" if use_model else False] + (["extended"] if extended else [])).encode()).hexdigest()
     with connect() as db:
         if key:
             db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
@@ -217,7 +232,7 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
         run_id = uuid4().hex
         try:
             if selected == "research":
-                spec = {"url": raw.decode(), "goal": goal or DEFAULT, "operation": "research"}
+                spec = {"kind": kind, "url": raw.decode(), "goal": goal or DEFAULT, "operation": "research"}
             elif selected == "document":
                 if not raw.decode("utf-8-sig").strip() or b"\x00" in raw:
                     raise ValueError("Provide nonempty UTF-8 meeting notes.")
@@ -233,7 +248,7 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
             if selected == "data":
                 read_rows(raw, (spec["group_by"], spec["amount"]))
             spec["mode"] = selected
-            spec["tasks"] = [step["description"] for step in spec["graph"]] if "graph" in spec else (STEPS if selected == "research" else list(REGISTRY[selected]))
+            spec["tasks"] = [step["description"] for step in spec["graph"]] if "graph" in spec else (steps(kind) if selected == "research" else list(REGISTRY[selected]))
         except (ValueError, csv.Error) as error:
             raise Problem(str(error)) from error
         except RuntimeError as error:
@@ -249,10 +264,11 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
 @app.post("/api/research")
 def create_research(request: Request, data: dict):
     key = request.headers.get("idempotency-key")
-    url, goal = data.get("url"), data.get("goal", "")
-    if not key or len(key) > 128 or not isinstance(url, str) or len(url) > 200 or not isinstance(goal, str) or len(goal) > 4000:
+    url, goal = data.get("url", ""), data.get("goal", "")
+    if not key or len(key) > 128 or not isinstance(url, str) or len(url) > 2048 or not isinstance(goal, str) or len(goal) > 4000:
         raise Problem("Check the repository URL, question and request key.")
-    return create("", url.strip().encode(), goal.strip(), key, data.get("consent") is True, "research")
+    return create("", url.strip().encode(), goal.strip(), key, data.get("consent") is True, "research",
+                  extended=data.get("extended") is True)
 
 
 @app.post("/api/runs/sample")

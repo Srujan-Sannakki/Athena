@@ -109,7 +109,7 @@ Inputs are UTF-8 CSV files up to 5 MiB. The header contains `region` and `amount
 
 Auto routes CSV files to Data Analysis and TXT files to Document. Choose either mode explicitly to require that file type. Research and Coding are planned.
 
-Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked actions with their original source lines. The check covers exact quotations and line references. Unmarked prose is skipped, and a file without marked tasks goes to review. Gemini is optional for CSV planning and required for GitHub Research.
+Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked actions with their original source lines. The check covers exact quotations and line references. Unmarked prose is skipped, and a file without marked tasks goes to review. Gemini is optional for CSV planning and required for Research.
 
 ## Request a multi-step Gemini plan
 
@@ -136,25 +136,25 @@ check or exhausted retry blocks publication. A process crash may replay the whol
 approved workflow after its lease expires. CSV and document workers run locally.
 Gemini planning happens separately before approval and is never retried by the manager.
 
-## GitHub Research
+## Research
 
-Start with `bash start-mac.sh --gemini`. Select GitHub Research and paste
-`https://github.com/ruvnet/ruflo` or another public repository root. Ask a
-documentation question, consent to two Gemini calls and create the plan.
-Approval starts the external requests. GitHub receives the repository lookup.
-Gemini receives the question, repository name and first 40,000 README characters.
-The second call also receives the draft. Keep private information out of the question.
+Start with `bash start-mac.sh --gemini` and select Research. Enter your question.
+Leave the source blank to send that question to DuckDuckGo and read up to four
+public results. Supply an HTTPS page to focus on its text, or a GitHub repository
+root to consider the first 40,000 README characters and up to four candidate
+files at one revision. For example, ask how to install a specific skill in Codex.
+Choose public URLs without credentials or secret query parameters.
 
-The report covers purpose, architecture and limitations. Each quote links to the
-README at the fetched commit. “Quotes checked” confirms exact text matches only.
-This workflow does not inspect implementation files, execute code or follow redirects.
-Missing evidence, quota errors and interrupted runs require review. Research uses
-a 180-second lease and does not automatically replay expired runs.
+After approval Athena selects up to 120 passages by question relevance.
+Gemini drafts and reviews an answer with headings based on the question.
+Athena checks references against the supplied passages, copies excerpts locally,
+and marks partial answers when it drops invalid references. Check interpretation
+against the links. The app never executes downloaded code.
 
-Gemini selects passage IDs from the pinned README excerpt. Athena looks up
-each ID locally and copies the original text, preserving line breaks. Unknown IDs,
-unexpected fields and blank findings block publication. Check that each quotation
-supports its interpretation. Older failed runs need a fresh plan.
+Search availability depends on DuckDuckGo's HTML results. Pages must be public,
+IPv4-accessible HTTPS HTML or text. Login pages, JavaScript-only sites and PDFs
+may not work. Only the first 80,000 characters of each parsed web page are
+considered. No automatic retry after an interrupted research run.
 
 ## AI monitoring
 

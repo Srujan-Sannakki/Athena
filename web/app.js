@@ -70,7 +70,7 @@ function renderRun(run) {
   element("run-title").textContent = run.input_name;
   const status = element("status");
   const research = run.request?.mode === "research";
-  const stateLabel = research && run.state === "verified" ? "Quotes checked" : statuses[run.state] || run.state;
+  const stateLabel = research && run.state === "verified" ? (run.outcome?.omitted ? "Partial answer" : "Sources linked") : statuses[run.state] || run.state;
   if (status.textContent !== stateLabel) status.textContent = stateLabel;
   status.dataset.state = run.state;
 
@@ -83,7 +83,7 @@ function renderRun(run) {
   element("csv-plan").hidden = notes;
   element("policy").parentElement.hidden = notes;
   element("revise").hidden = notes;
-  element("note-plan").replaceChildren(...(research ? [run.request.goal, ...run.request.tasks] : run.request?.tasks || []).map((task) => {
+  element("note-plan").replaceChildren(...(research ? [run.request.goal, run.request.url, ...run.request.tasks].filter(Boolean) : run.request?.tasks || []).map((task) => {
     const step = document.createElement("li");
     step.textContent = task;
     return step;
@@ -132,7 +132,7 @@ function renderRun(run) {
 
   const versions = run.plans.map((entry) => {
     const item = document.createElement("li");
-    const policy = research ? "GitHub research" : notes ? "Extract actions" : entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
+    const policy = research ? "Research" : notes ? "Extract actions" : entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
     const approval = entry.approved_at ? ` · Approved ${entry.approved_at} UTC` : "";
     item.textContent = `Version ${entry.version} · ${policy}${approval}`;
     return item;
@@ -149,7 +149,26 @@ function renderRun(run) {
   report.replaceChildren();
   if (research && run.state === "verified") {
     const {revision, language, truncated, sections} = run.outcome;
-    element("result-summary").textContent = `README analysis · ${language || "Language unspecified"} · ${revision.slice(0, 10)}. ${truncated ? "First 40,000 characters only. " : ""}Quotes matched. AI interpretations may be wrong. Source code was not audited.`;
+    if (run.outcome.sources) {
+      const {sources, warning, omitted} = run.outcome;
+      element("result-summary").textContent = [
+        "Based on selected excerpts. Check the linked evidence.",
+        warning, omitted ? omitted + " finding(s) omitted for invalid citations." : ""
+      ].filter(Boolean).join(" ");
+      const list = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Sources read (" + sources.length + ")";
+      list.append(summary);
+      for (const url of sources) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.textContent = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        list.append(document.createElement("br"), link);
+      }
+      report.append(list);
+    } else element("result-summary").textContent = `README analysis · ${language || "Language unspecified"} · ${revision.slice(0, 10)}. ${truncated ? "First 40,000 characters only. " : ""}Quotes matched. AI interpretations may be wrong. Source code was not audited.`;
     for (const section of sections) {
       const heading = document.createElement("h4");
       const text = document.createElement("p");
@@ -242,7 +261,7 @@ element("upload-form").addEventListener("submit", (event) => {
   const file = element("source").files[0];
   const goal = element("goal").value.trim();
   if (element("mode").value === "research") {
-    const body = JSON.stringify({goal, url: element("repo").value, consent: element("allow-research").checked});
+    const body = JSON.stringify({goal, extended: true, url: element("repo").value, consent: element("allow-research").checked});
     doAction(async () => {
       await createRun("/api/research", body, {"Content-Type": "application/json", "Idempotency-Key": uploadKey});
       element("allow-research").checked = false;
@@ -302,12 +321,16 @@ doAction(async () => {
         element("file-fields").hidden = research;
         element("source").required = !research;
         element("repo").disabled = element("allow-research").disabled = !research;
-        element("repo").required = element("allow-research").required = research;
+        element("allow-research").required = research;
         element("sample").hidden = research;
         if (research) {
-          element("goal").placeholder = "Explain architecture and limitations";
+          element("goal").placeholder = "Ask any research question";
+          document.querySelector("#empty h2").textContent = "Ask a question or paste a public link";
+          document.querySelector("#empty p").textContent = "Review the proposed sources before Athena starts.";
           return;
         }
+        document.querySelector("#empty h2").textContent = "Choose a file to start";
+        document.querySelector("#empty p").textContent = "Upload a file or use the sample to review a plan.";
         const notes = mode.value === "document" ||
           (mode.value === "auto" && element("source").files[0]?.name.toLowerCase().endsWith(".txt"));
         element("source").accept = { auto: ".csv,.txt", data: ".csv", document: ".txt" }[mode.value];

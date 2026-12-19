@@ -1,0 +1,105 @@
+"""Bounded, anonymous HTTPS reads for public research."""
+from html.parser import HTMLParser
+from ipaddress import ip_address
+import re
+import socket
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
+
+import httpx
+
+
+def public_url(url):
+    parts = urlsplit(url)
+    if (parts.scheme != "https" or not parts.hostname or parts.port not in (None, 443)
+            or parts.username is not None or "\\" in url or len(url) > 2048
+            or not re.fullmatch(r"[a-zA-Z0-9.-]+", parts.hostname)
+            or "." not in parts.hostname or any(c.isspace() for c in url)):
+        raise ValueError("Use a public HTTPS page without credentials or a custom port.")
+    return parts
+
+
+def pinned_url(url):
+    parts = public_url(url)
+    host = parts.hostname
+    records = socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)
+    addresses = [ip_address(row[4][0]) for row in records]
+    if not addresses or any(not ip.is_global or ip.is_multicast or ip.is_reserved for ip in addresses):
+        raise ValueError("Only public internet pages can be read.")
+    return httpx.URL(url).copy_with(host=str(addresses[0])), host
+
+
+def read(url):
+    for _ in range(4):
+        target, host = pinned_url(url)
+        # Pin the validated address while retaining TLS hostname verification.
+        with httpx.Client(trust_env=False) as client, client.stream("GET", target, headers={"Host": host, "Accept-Encoding": "identity"},
+                          extensions={"sni_hostname": host},
+                          follow_redirects=False, timeout=6) as response:
+            if response.is_redirect:
+                url = urljoin(url, response.headers["location"])
+                continue
+            mime = response.headers.get("content-type", "").split(";")[0].lower()
+            if response.status_code != 200 or mime not in ("text/html", "text/plain", "text/markdown"):
+                raise ValueError("Page inaccessible or unsupported. Try a public HTML or text page.")
+            body = bytearray()
+            for block in response.iter_bytes(32768):
+                body.extend(block)
+                if len(body) >= 1500000:
+                    break
+            return url, body.decode("utf-8", "replace"), mime
+    raise ValueError("Too many page redirects.")
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links, self.lines, self.skip = [], [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "noscript", "svg"):
+            self.skip += 1
+        if self.skip:
+            return
+        attrs = dict(attrs)
+        if tag == "a" and "result__a" in (attrs.get("class") or "").split():
+            link = urljoin("https://html.duckduckgo.com/", attrs.get("href") or "")
+            parts = urlsplit(link)
+            if parts.hostname in ("duckduckgo.com", "html.duckduckgo.com"):
+                link = parse_qs(parts.query).get("uddg", [""])[0]
+            if link.startswith("https://") and link not in self.links:
+                self.links.append(link)
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript", "svg"):
+            self.skip = max(0, self.skip - 1)
+
+    def handle_data(self, data):
+        if not self.skip and data.strip():
+            self.lines.append(" ".join(data.split()))
+
+
+def collect(url, goal):
+    if url:
+        links = [url]
+    else:
+        _, html, _ = read("https://html.duckduckgo.com/html/?" + urlencode({"q": goal}))
+        search = Page()
+        search.feed(html)
+        links = search.links[:6]
+    pages = []
+    for link in links:
+        try:
+            final, text, mime = read(link)
+            if mime == "text/html":
+                page = Page()
+                page.feed(text)
+                text = "\n".join(page.lines)
+            if len(text.strip()) >= 10:
+                pages.append({"url": final, "excerpt": text[:80000], "truncated": len(text) > 80000})
+            if len(pages) == 4:
+                break
+        except (httpx.HTTPError, OSError, ValueError, KeyError):
+            continue
+    if not pages:
+        raise ValueError("No readable public pages found. Try a different question or a direct HTTPS link.")
+    return pages
