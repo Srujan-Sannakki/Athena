@@ -136,17 +136,31 @@ check or exhausted retry blocks publication. A process crash may replay the whol
 approved workflow after its lease expires. CSV and document workers run locally.
 Gemini planning happens separately before approval and is never retried by the manager.
 
-## Research
+## Goal mode
+
+Run `bash start-mac.sh --gemini`. Goal is the default when a key is present.
+Enter the desired outcome and any constraints. One Gemini planning call proposes
+tools and their dependencies. Review the exact queries and links before approval.
+To change a plan, edit the goal and create a new one. Unsupported goals can
+return a clarification prompt.
+
+The planner can combine search, page reading, GitHub reading, writing, evidence-based
+answers, review and link listing. Independent sources can run together. Plans
+are limited to four steps and two additional model calls. Athena checks the saved
+instructions before running them. Plain writing is labelled as unsourced.
+Choose Auto for local CSV or TXT processing. Those tools retain their existing
+file-specific workflows. Existing research plans retain their approved steps.
+
+## Research tools
 
 Start with `bash start-mac.sh --gemini` and select Research. Enter your question.
-Leave the source blank to send that question to DuckDuckGo and read up to four
-public results. Supply an HTTPS page to focus on its text, or a GitHub repository
+A proposed search sends its approved query to DuckDuckGo and reads up to four public results. Supply an HTTPS page to focus on its text, or a GitHub repository
 root to consider the first 40,000 README characters and up to four candidate
 files at one revision. For example, ask how to install a specific skill in Codex.
 Choose public URLs without credentials or secret query parameters.
 
 After approval Athena selects up to 120 passages by question relevance.
-Gemini drafts and reviews an answer with headings based on the question.
+The planner can request a cited answer and an optional review.
 Athena checks references against the supplied passages, copies excerpts locally,
 and marks partial answers when it drops invalid references. Check interpretation
 against the links. The app never executes downloaded code.

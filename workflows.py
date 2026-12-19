@@ -75,6 +75,11 @@ def run_workflow(run):
     spec = json.loads(run["specification"])
     if spec.get("mode") == "research":
         from research import research
+        if spec.get("kind") == "goal":
+            from goals import execute
+            if json.dumps(spec, sort_keys=True).encode() != run["input_bytes"]:
+                return "needs_review", {"failures": ["Saved goal or plan changed."]}
+            return execute(spec)
         if spec.get("url", "").encode() != run["input_bytes"]:
             return "needs_review", {"failures": ["Repository URL mismatch."]}
         return research(spec)

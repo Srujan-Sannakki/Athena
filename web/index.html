@@ -38,13 +38,13 @@
               <label for="mode">Mode</label>
               <select id="mode"><option value="auto">Auto</option></select>
             </div>
-            <label for="goal">Request (optional)</label>
-            <input id="goal" maxlength="4000" placeholder="Sum revenue by city">
+            <label for="goal">What do you want to accomplish?</label>
+            <textarea id="goal" rows="4" maxlength="4000" placeholder="Sum revenue by city"></textarea>
             <div id="research-fields" hidden>
               <label for="repo">Source URL (optional)</label>
               <input type="url" id="repo" maxlength="2048" placeholder="https://example.org/page">
-              <p>Leave the URL blank to search the web. Paste a public HTTPS page or GitHub repository to focus on it.</p>
-              <label><input type="checkbox" id="allow-research"> After approval, send my question to DuckDuckGo if no URL is supplied. Read up to four pages or a GitHub README and up to four related files. Send my question, public URLs, excerpts and draft to Gemini (2 calls). Use public links without secrets. Google may use free-tier content to improve its products.</label>
+              <p>Describe the result you want. Add public links in your goal or use the source field above.</p>
+              <label><input type="checkbox" id="allow-research"> Send my goal and URLs to Gemini now to plan (1 call). After approval, run only the listed tools. Search sends the displayed query to DuckDuckGo and reads up to four public pages. GitHub reads the README and up to four files. Gemini may receive excerpts and drafts (up to 2 more calls). Google may use free-tier content to improve products. Leave out secrets.</label>
             </div>
             <div id="file-fields">
             <label for="source">Source file</label>

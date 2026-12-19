@@ -67,23 +67,27 @@ function renderRun(run) {
   currentRun = run;
   element("empty").hidden = true;
   element("run").hidden = false;
-  element("run-title").textContent = run.input_name;
+  element("run-title").textContent = run.request?.kind === "goal" ? run.request.goal : run.input_name;
   const status = element("status");
   const research = run.request?.mode === "research";
-  const stateLabel = research && run.state === "verified" ? (run.outcome?.omitted ? "Partial answer" : "Sources linked") : statuses[run.state] || run.state;
+  const dynamic = run.request?.kind === "goal";
+  const plain = run.outcome?.text || run.outcome?.links;
+  const stateLabel = plain ? "Completed" : research && run.state === "verified" ? (run.outcome?.omitted ? "Partial answer" : "Sources linked") : statuses[run.state] || run.state;
   if (status.textContent !== stateLabel) status.textContent = stateLabel;
   status.dataset.state = run.state;
 
   const notes = research || run.request?.mode === "document";
-  const roles = research ? ["Collector", "Analyst", "Reviewer", "Citations"] : notes ? ["Reader", "Extractor", "Verifier"]
+  const roles = dynamic ? run.request.nodes.map(n => n.tool) : research ? ["Collector", "Analyst", "Reviewer", "Citations"] : notes ? ["Reader", "Extractor", "Verifier"]
     : [...new Set((run.request?.graph || [{role: "Analyst"}]).map(task => task.role))];
-  element("assignments").textContent = notes ? roles.join(" → ")
+  element("assignments").textContent = dynamic
+    ? "1 planning call used · " + roles.filter(t => ["write","answer","review"].includes(t)).length + " Gemini calls on approval"
+    : notes ? roles.join(" → ")
     : roles.length > 1 ? "Analyst → " + roles.slice(1).join(" + ") : roles[0];
   element("note-plan").hidden = !notes;
   element("csv-plan").hidden = notes;
   element("policy").parentElement.hidden = notes;
   element("revise").hidden = notes;
-  element("note-plan").replaceChildren(...(research ? [run.request.goal, run.request.url, ...run.request.tasks].filter(Boolean) : run.request?.tasks || []).map((task) => {
+  element("note-plan").replaceChildren(...(dynamic ? run.request.tasks : research ? [run.request.goal, run.request.url, ...run.request.tasks].filter(Boolean) : run.request?.tasks || []).map((task) => {
     const step = document.createElement("li");
     step.textContent = task;
     return step;
@@ -108,7 +112,7 @@ function renderRun(run) {
   const measure = run.request?.amount ?? "amount";
   element("calculation-step").textContent = `Sum “${measure}” by “${group}” and sort by “${group}”.`;
   element("group-heading").textContent = run.request?.group_by ?? "Region";
-  element("version").textContent = `${research ? "Research" : notes ? "Document" : "Data Analysis"} · Version ${plan.version}`;
+  element("version").textContent = `${dynamic ? "Goal" : research ? "Research" : notes ? "Document" : "Data Analysis"} · Version ${plan.version}`;
   element("policy-step").textContent = plan.blank_policy === "reject"
     ? "Send the run to review if any amount is blank."
     : "Exclude rows with blank amounts and report how many were excluded.";
@@ -132,7 +136,7 @@ function renderRun(run) {
 
   const versions = run.plans.map((entry) => {
     const item = document.createElement("li");
-    const policy = research ? "Research" : notes ? "Extract actions" : entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
+    const policy = dynamic ? "Goal" : research ? "Research" : notes ? "Extract actions" : entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
     const approval = entry.approved_at ? ` · Approved ${entry.approved_at} UTC` : "";
     item.textContent = `Version ${entry.version} · ${policy}${approval}`;
     return item;
@@ -147,7 +151,22 @@ function renderRun(run) {
   element("actions").replaceChildren();
   const report = element("report");
   report.replaceChildren();
-  if (research && run.state === "verified") {
+  if (plain) {
+    element("result-summary").textContent = run.outcome.text ? "Generated text · No external sources used." : "Sources found";
+    if (run.outcome.text) {
+      const output = document.createElement("div");
+      output.style.whiteSpace = "pre-wrap";
+      output.textContent = run.outcome.text;
+      report.append(output);
+    }
+    for (const url of run.outcome.links || []) {
+      const link = document.createElement("a");
+      link.href = link.textContent = url;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      report.append(link, document.createElement("br"));
+    }
+  } else if (research && run.state === "verified") {
     const {revision, language, truncated, sections} = run.outcome;
     if (run.outcome.sources) {
       const {sources, warning, omitted} = run.outcome;
@@ -260,8 +279,8 @@ element("upload-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const file = element("source").files[0];
   const goal = element("goal").value.trim();
-  if (element("mode").value === "research") {
-    const body = JSON.stringify({goal, extended: true, url: element("repo").value, consent: element("allow-research").checked});
+  if (element("mode").value === "goal") {
+    const body = JSON.stringify({goal, dynamic: true, url: element("repo").value, consent: element("allow-research").checked});
     doAction(async () => {
       await createRun("/api/research", body, {"Content-Type": "application/json", "Idempotency-Key": uploadKey});
       element("allow-research").checked = false;
@@ -306,17 +325,14 @@ doAction(async () => {
       refreshMonitor();
       const mode = element("mode");
       const options = Object.entries(config.modes).map(([value, label]) => new Option(label, value));
-      for (const label of ["Coding"]) {
-        const option = new Option(label + " (coming later)", label);
-        option.disabled = true;
-        options.push(option);
-      }
       mode.replaceChildren(...options);
       element("mode-picker").hidden = false;
       document.querySelector(".intake h2").textContent = "New run";
       document.querySelector("#empty h2").textContent = "Choose a file to start";
       function configureMode() {
-        const research = mode.value === "research";
+        const research = mode.value === "goal";
+        element("goal").required = research;
+        document.querySelector('label[for="goal"]').textContent = research ? "What do you want to accomplish?" : "Request (optional)";
         element("research-fields").hidden = !research;
         element("file-fields").hidden = research;
         element("source").required = !research;
@@ -324,9 +340,9 @@ doAction(async () => {
         element("allow-research").required = research;
         element("sample").hidden = research;
         if (research) {
-          element("goal").placeholder = "Ask any research question";
-          document.querySelector("#empty h2").textContent = "Ask a question or paste a public link";
-          document.querySelector("#empty p").textContent = "Review the proposed sources before Athena starts.";
+          element("goal").placeholder = "Describe your goal and preferred output";
+          document.querySelector("#empty h2").textContent = "Start with a goal";
+          document.querySelector("#empty p").textContent = "Review the tools, inputs and Gemini calls before approval. Select Auto for local file tasks.";
           return;
         }
         document.querySelector("#empty h2").textContent = "Choose a file to start";

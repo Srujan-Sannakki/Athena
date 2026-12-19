@@ -105,3 +105,4 @@ summary { cursor: pointer; color: var(--green); font-size: .88rem; font-weight: 
 .selected-call { background:#edf3ed; }
 .calls [data-result=failed] { color:#9b3024; }
 .calls [data-result=running] { color:#845509; }
+textarea#goal {font:inherit;resize:vertical} #run-title,#note-plan,.history {overflow-wrap:anywhere} #note-plan li {white-space:pre-wrap}
