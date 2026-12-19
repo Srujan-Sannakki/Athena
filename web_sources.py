@@ -40,7 +40,7 @@ def read(url):
                 continue
             mime = response.headers.get("content-type", "").split(";")[0].lower()
             if response.status_code != 200 or mime not in ("text/html", "text/plain", "text/markdown"):
-                raise ValueError("Page inaccessible or unsupported. Try a public HTML or text page.")
+                raise ValueError(f"{host} returned HTTP {response.status_code} ({mime or 'unknown content type'}).")
             body = bytearray()
             for block in response.iter_bytes(32768):
                 body.extend(block)
@@ -61,10 +61,10 @@ class Page(HTMLParser):
         if self.skip:
             return
         attrs = dict(attrs)
-        if tag == "a" and "result__a" in (attrs.get("class") or "").split():
+        if tag == "a" and {"result__a", "result-link"}.intersection((attrs.get("class") or "").split()):
             link = urljoin("https://html.duckduckgo.com/", attrs.get("href") or "")
             parts = urlsplit(link)
-            if parts.hostname in ("duckduckgo.com", "html.duckduckgo.com"):
+            if parts.hostname in ("duckduckgo.com", "html.duckduckgo.com", "lite.duckduckgo.com"):
                 link = parse_qs(parts.query).get("uddg", [""])[0]
             if link.startswith("https://") and link not in self.links:
                 self.links.append(link)
@@ -82,10 +82,20 @@ def collect(url, goal):
     if url:
         links = [url]
     else:
-        _, html, _ = read("https://html.duckduckgo.com/html/?" + urlencode({"q": goal}))
-        search = Page()
-        search.feed(html)
-        links = search.links[:6]
+        failures = []
+        for endpoint in ("https://html.duckduckgo.com/html/", "https://lite.duckduckgo.com/lite/"):
+            try:
+                _, html, _ = read(endpoint + "?" + urlencode({"q": goal}))
+                search = Page()
+                search.feed(html)
+                links = search.links[:6]
+                if links:
+                    break
+                failures.append("no result links")
+            except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+                failures.append(str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
+        else:
+            raise ValueError("DuckDuckGo search failed (" + ", ".join(failures) + "). Try a direct public URL.")
     pages = []
     for link in links:
         try:

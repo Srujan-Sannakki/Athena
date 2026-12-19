@@ -1,5 +1,8 @@
 """Compile a proposed goal into a bounded graph of approved tools."""
 import json
+from datetime import date
+import prices
+import re
 import os
 import httpx
 from manager import AgentManager, Job
@@ -8,6 +11,7 @@ from research import gather, analyze, cite, repository
 from web_sources import public_url
 
 TOOLS = {
+    "prices": "Fetch Yahoo Finance daily closes and compute price patterns locally. Can be the final result or input to answer. Argument: SYMBOL YYYY-MM-DD YYYY-MM-DD (inclusive).",
     "search": "Search DuckDuckGo and read up to four pages. Argument is the exact search query.",
     "page": "Read one provided public HTTPS URL. Argument is the URL.",
     "github": "Read a provided GitHub repository README and up to four files. Argument is the repository URL.",
@@ -16,7 +20,7 @@ TOOLS = {
     "review": "Use Gemini to revise one answer or written draft.",
     "links": "List source URLs from one or more search, page or github steps locally.",
 }
-SOURCES = {"search", "page", "github"}
+SOURCES = {"search", "page", "github", "prices"}
 AI = {"write", "answer", "review"}
 
 
@@ -40,6 +44,8 @@ def validate(nodes, goal, url):
             raise ValueError("This tool requires source inputs.")
         if tool == "review" and parents not in (["write"], ["answer"]):
             raise ValueError("Review requires one draft.")
+        if tool == "prices":
+            prices.parse(arg)
         if tool in {"page", "github"}:
             if arg != url and arg not in goal.split():
                 raise ValueError("Only URLs supplied by you may be opened directly.")
@@ -47,7 +53,7 @@ def validate(nodes, goal, url):
         unused.difference_update(deps)
         unused.add(index)
         tools.append(tool)
-    if unused != {len(nodes)} or tools[-1] in SOURCES or sum(t in AI for t in tools) > 2:
+    if unused != {len(nodes)} or tools[-1] in (SOURCES - {"prices"}) or sum(t in AI for t in tools) > 2:
         raise ValueError("Plan needs one connected result and at most two execution calls.")
     if url and not any(n["tool"] in {"github", "page"} and n["argument"] == url for n in nodes):
         raise ValueError("The planner skipped your source. Please clarify how to use it.")
@@ -60,10 +66,13 @@ def describe(node):
 
 
 def plan(goal, url):
-    prompt = ("Plan the user's goal using only this catalog. Choose the fewest useful steps. "
+    prompt = (f"Today is {date.today()}. Preserve historical dates and intent. Never introduce forecasts unless requested. "
+              "For stock price history, trends or patterns use prices directly as the final step, not search or write. "
+              "Use an exchange-qualified Yahoo Finance ticker (.NS for Indian NSE stocks). For an ongoing year use Jan 1 through today. "
+              "Plan the user's goal using only this catalog. Choose the fewest useful steps. "
               "Return steps in dependency order. Inputs are 1-based earlier step numbers. "
               "All steps must feed the last step. Up to four steps, at most two Gemini execution calls. "
-              "Source tools and write take no inputs. End with write, answer, review or links. "
+              "Source tools and write take no inputs. End with prices, write, answer, review or links. "
               "Use write for creative work, not current facts. Use review only when useful. "
               "For non-source steps argument is a concise task instruction. Copy supplied URLs exactly. "
               "Include the optional source if provided. Never invent URLs. If unclear or unsupported "
@@ -85,6 +94,11 @@ def plan(goal, url):
         question = result.get("clarification") if isinstance(result, dict) else None
         raise ValueError(str(question or "Please clarify the desired result.")[:500])
     nodes = validate(result["steps"], goal, url)
+    if (re.search(r"\b(stock|stocks|share|shares|equity)\b", goal, re.I)
+            and not re.search(r"\b(forecast|predict|future|outlook|projection|estimate|target)\w*", goal, re.I)
+            and any(n["tool"] == "search" and re.search(r"\b(forecast|predict|projection)\w*", n["argument"], re.I)
+                    for n in nodes)):
+        raise ValueError("Planner proposed a forecast instead of historical data. Specify the ticker and historical date range.")
     return {"kind": "goal", "operation": "goal", "goal": goal, "url": url,
             "nodes": nodes, "tasks": [describe(n) for n in nodes]}
 
@@ -104,6 +118,8 @@ def write(task, draft):
 def dispatch(node, goal, inputs):
     tool, arg = node["tool"], node["argument"]
     task = goal + "\nStep: " + arg
+    if tool == "prices":
+        return prices.history(arg)
     if tool in SOURCES:
         return gather({"kind": "web" if tool == "search" else tool,
                        "url": "" if tool == "search" else arg,

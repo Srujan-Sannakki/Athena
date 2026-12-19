@@ -44,7 +44,7 @@
               <label for="repo">Source URL (optional)</label>
               <input type="url" id="repo" maxlength="2048" placeholder="https://example.org/page">
               <p>Describe the result you want. Add public links in your goal or use the source field above.</p>
-              <label><input type="checkbox" id="allow-research"> Send my goal and URLs to Gemini now to plan (1 call). After approval, run only the listed tools. Search sends the displayed query to DuckDuckGo and reads up to four public pages. GitHub reads the README and up to four files. Gemini may receive excerpts and drafts (up to 2 more calls). Google may use free-tier content to improve products. Leave out secrets.</label>
+              <label><input type="checkbox" id="allow-research"> Send my goal and URLs to Gemini now to plan (1 call). After approval, run only the listed tools. Search sends the displayed query to DuckDuckGo and reads up to four public pages. Prices sends the ticker and dates to Yahoo Finance. GitHub reads the README and up to four files. Gemini may receive excerpts and drafts (up to 2 more calls). Google may use free-tier content to improve products. Leave out secrets.</label>
             </div>
             <div id="file-fields">
             <label for="source">Source file</label>
@@ -115,6 +115,7 @@
           <div id="result-section" class="section" hidden>
             <h3>Result</h3>
             <p id="result-summary"></p>
+            <button type="button" id="retry-goal" class="subtle" hidden>Edit goal and replan ↗</button>
             <div id="report"></div>
             <ol id="actions" hidden></ol>
             <table id="totals" hidden>

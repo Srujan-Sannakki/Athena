@@ -186,3 +186,18 @@ The display assumes the free tier and also estimates standard text pricing
 at $0.25 per million input and $1.50 per million output tokens including
 reported thinking tokens. Missing usage and cache discounts are excluded.
 See https://ai.google.dev/gemini-api/docs/pricing for current rates.
+
+## Historical price analysis
+
+Goal mode can select the prices tool for historical daily prices. Check the
+Yahoo Finance ticker, exchange suffix and dates before approval. Only the
+symbol and time range go to Yahoo Finance. A standalone prices step computes
+changes, highs, lows, direction counts and maximum drawdown locally. An
+approved answer step may send calculated summaries to Gemini. The first and
+last months may be partial. Dates use the exchange timezone and exclude today.
+Results use available closes, omit missing observations and do not measure
+dividend-adjusted returns or predict future performance. Provider availability
+and data coverage vary. Replan any old failed run to use the updated tools.
+
+Search tries DuckDuckGo HTML followed by Lite when the first request fails or
+returns no result links. Errors include the provider status when available.

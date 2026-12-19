@@ -71,7 +71,9 @@ function renderRun(run) {
   const status = element("status");
   const research = run.request?.mode === "research";
   const dynamic = run.request?.kind === "goal";
-  const plain = run.outcome?.text || run.outcome?.links;
+  const market = run.outcome?.notes && run.outcome?.symbol;
+  element("retry-goal").hidden = !dynamic || run.state !== "needs_review" || !element("mode").querySelector('option[value="goal"]');
+  const plain = market || run.outcome?.text || run.outcome?.links;
   const stateLabel = plain ? "Completed" : research && run.state === "verified" ? (run.outcome?.omitted ? "Partial answer" : "Sources linked") : statuses[run.state] || run.state;
   if (status.textContent !== stateLabel) status.textContent = stateLabel;
   status.dataset.state = run.state;
@@ -151,7 +153,20 @@ function renderRun(run) {
   element("actions").replaceChildren();
   const report = element("report");
   report.replaceChildren();
-  if (plain) {
+  if (market) {
+    element("result-summary").textContent = market + " · " + run.outcome.warning;
+    for (const note of run.outcome.notes) {
+      const line = document.createElement("p");
+      line.textContent = note;
+      report.append(line);
+    }
+    const link = document.createElement("a");
+    link.href = run.outcome.sources[0];
+    link.textContent = "Yahoo Finance · Historical prices ↗";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    report.append(link);
+  } else if (plain) {
     element("result-summary").textContent = run.outcome.text ? "Generated text · No external sources used." : "Sources found";
     if (run.outcome.text) {
       const output = document.createElement("div");
@@ -272,6 +287,15 @@ async function review(action) {
 element("status").tabIndex = -1;
 element("sample").addEventListener("click", () => doAction(() => createRun("/api/runs/sample")));
 let uploadKey = crypto.randomUUID();
+element("retry-goal").addEventListener("click", () => {
+  element("mode").value = "goal";
+  element("mode").dispatchEvent(new Event("change"));
+  element("goal").value = currentRun.request.goal;
+  element("repo").value = currentRun.request.url;
+  element("allow-research").checked = false;
+  uploadKey = crypto.randomUUID();
+  element("goal").focus();
+});
 element("upload-form").addEventListener("input", () => {
   uploadKey = crypto.randomUUID();
 });
