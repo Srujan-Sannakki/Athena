@@ -28,12 +28,19 @@
             </div>
             <label for="goal">Request (optional)</label>
             <input id="goal" maxlength="4000" placeholder="Sum revenue by city">
+            <div id="research-fields" hidden>
+              <label for="repo">Public GitHub repository</label>
+              <input type="url" id="repo" maxlength="200" placeholder="https://github.com/ruvnet/ruflo">
+              <label><input type="checkbox" id="allow-research"> After approval, fetch public GitHub data and send my question, repository name, README excerpt and draft for Gemini analysis and review (2 calls). Google may use free-tier content to improve its products.</label>
+            </div>
+            <div id="file-fields">
             <label for="source">Source file</label>
             <input id="source" type="file" accept=".csv,text/csv" required>
             <p class="hint">Use column names from your CSV. Leave the request blank for region and amount. Up to 5 MiB.</p>
             <label id="model-option" hidden><input type="checkbox" id="use-model">
               Use Gemini Planner and Reviewer (2 calls). Send my request and CSV column names to both, plus the draft to the Reviewer. CSV rows stay local. Google may use free-tier content to improve its products. I’m using a free-tier key.
             </label>
+            </div>
             <button class="primary" type="submit">Create plan</button>
           </form>
           <button class="subtle" id="sample" type="button">Use sample CSV <span aria-hidden="true">↗</span></button>
@@ -95,6 +102,7 @@
           <div id="result-section" class="section" hidden>
             <h3>Result</h3>
             <p id="result-summary"></p>
+            <div id="report"></div>
             <ol id="actions" hidden></ol>
             <table id="totals" hidden>
               <caption class="sr-only">Verified totals by region</caption>

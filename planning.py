@@ -133,6 +133,12 @@ def gemini_plan(goal, header, *, draft=None):
         schema = payload["generationConfig"]["responseSchema"]
         schema["properties"]["assessment"] = {"type": "STRING"}
         schema["required"].append("assessment")
+    return send_gemini(payload, key)
+
+
+def send_gemini(payload, key):
+    import httpx
+    import json
     try:
         response = httpx.post(
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
@@ -145,9 +151,9 @@ def gemini_plan(goal, header, *, draft=None):
         response.raise_for_status()
         candidate = response.json()["candidates"][0]
         if candidate.get("finishReason") != "STOP":
-            raise RuntimeError("Gemini did not finish the plan. Review the request.")
+            raise RuntimeError("Gemini did not finish the response. Review the request.")
         return json.loads(candidate["content"]["parts"][0]["text"])
     except httpx.HTTPError as error:
         raise RuntimeError("Gemini is unavailable. Check your connection.") from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
-        raise RuntimeError("Gemini returned an unreadable plan.") from error
+        raise RuntimeError("Gemini returned an unreadable response.") from error

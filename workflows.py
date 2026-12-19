@@ -73,6 +73,11 @@ def run_workflow(run):
     if sha256(run["input_bytes"]).hexdigest() != run["input_sha256"]:
         return "needs_review", {"failures": ["Input integrity check failed."]}
     spec = json.loads(run["specification"])
+    if spec.get("mode") == "research":
+        from research import research
+        if spec.get("url", "").encode() != run["input_bytes"]:
+            return "needs_review", {"failures": ["Repository URL mismatch."]}
+        return research(spec)
     if "graph" in spec:
         return execute_graph(run, spec["graph"], evaluate)
     if spec.get("mode", "data") == "data":

@@ -69,12 +69,13 @@ function renderRun(run) {
   element("run").hidden = false;
   element("run-title").textContent = run.input_name;
   const status = element("status");
-  const stateLabel = statuses[run.state] || run.state;
+  const research = run.request?.mode === "research";
+  const stateLabel = research && run.state === "verified" ? "Quotes checked" : statuses[run.state] || run.state;
   if (status.textContent !== stateLabel) status.textContent = stateLabel;
   status.dataset.state = run.state;
 
-  const notes = run.request?.mode === "document";
-  const roles = notes ? ["Reader", "Extractor", "Verifier"]
+  const notes = research || run.request?.mode === "document";
+  const roles = research ? ["Collector", "Analyst", "Reviewer", "Citations"] : notes ? ["Reader", "Extractor", "Verifier"]
     : [...new Set((run.request?.graph || [{role: "Analyst"}]).map(task => task.role))];
   element("assignments").textContent = notes ? roles.join(" → ")
     : roles.length > 1 ? "Analyst → " + roles.slice(1).join(" + ") : roles[0];
@@ -82,7 +83,7 @@ function renderRun(run) {
   element("csv-plan").hidden = notes;
   element("policy").parentElement.hidden = notes;
   element("revise").hidden = notes;
-  element("note-plan").replaceChildren(...(run.request?.tasks || []).map((task) => {
+  element("note-plan").replaceChildren(...(research ? [run.request.goal, ...run.request.tasks] : run.request?.tasks || []).map((task) => {
     const step = document.createElement("li");
     step.textContent = task;
     return step;
@@ -107,7 +108,7 @@ function renderRun(run) {
   const measure = run.request?.amount ?? "amount";
   element("calculation-step").textContent = `Sum “${measure}” by “${group}” and sort by “${group}”.`;
   element("group-heading").textContent = run.request?.group_by ?? "Region";
-  element("version").textContent = `${notes ? "Document" : "Data Analysis"} · Version ${plan.version}`;
+  element("version").textContent = `${research ? "Research" : notes ? "Document" : "Data Analysis"} · Version ${plan.version}`;
   element("policy-step").textContent = plan.blank_policy === "reject"
     ? "Send the run to review if any amount is blank."
     : "Exclude rows with blank amounts and report how many were excluded.";
@@ -131,7 +132,7 @@ function renderRun(run) {
 
   const versions = run.plans.map((entry) => {
     const item = document.createElement("li");
-    const policy = notes ? "Extract actions" : entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
+    const policy = research ? "GitHub research" : notes ? "Extract actions" : entry.blank_policy === "reject" ? "Send blanks to review" : "Exclude blanks";
     const approval = entry.approved_at ? ` · Approved ${entry.approved_at} UTC` : "";
     item.textContent = `Version ${entry.version} · ${policy}${approval}`;
     return item;
@@ -144,7 +145,24 @@ function renderRun(run) {
   body.replaceChildren();
   element("actions").hidden = !notes || run.state !== "verified";
   element("actions").replaceChildren();
-  if (notes && run.state === "verified") {
+  const report = element("report");
+  report.replaceChildren();
+  if (research && run.state === "verified") {
+    const {revision, language, truncated, sections} = run.outcome;
+    element("result-summary").textContent = `README analysis · ${language || "Language unspecified"} · ${revision.slice(0, 10)}. ${truncated ? "First 40,000 characters only. " : ""}Quotes matched. AI interpretations may be wrong. Source code was not audited.`;
+    for (const section of sections) {
+      const heading = document.createElement("h4");
+      const text = document.createElement("p");
+      const citation = document.createElement("a");
+      heading.textContent = section.title;
+      text.textContent = section.finding;
+      citation.textContent = "“" + section.quote + "” ↗";
+      citation.href = section.link;
+      citation.target = "_blank";
+      citation.rel = "noopener noreferrer";
+      report.append(heading, text, citation);
+    }
+  } else if (notes && run.state === "verified") {
     element("result-summary").textContent = "Source quotations and line numbers checked for marked actions.";
     for (const item of run.outcome.actions) {
       const line = document.createElement("li");
@@ -223,6 +241,15 @@ element("upload-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const file = element("source").files[0];
   const goal = element("goal").value.trim();
+  if (element("mode").value === "research") {
+    const body = JSON.stringify({goal, url: element("repo").value, consent: element("allow-research").checked});
+    doAction(async () => {
+      await createRun("/api/research", body, {"Content-Type": "application/json", "Idempotency-Key": uploadKey});
+      element("allow-research").checked = false;
+      uploadKey = crypto.randomUUID();
+    });
+    return;
+  }
   const headers = { "X-Athena-File": encodeURIComponent(file.name) };
   headers["X-Athena-Mode"] = element("mode").value;
   if (element("use-model").checked) {
@@ -258,7 +285,7 @@ doAction(async () => {
     if (config.modes) {
       const mode = element("mode");
       const options = Object.entries(config.modes).map(([value, label]) => new Option(label, value));
-      for (const label of ["Research", "Coding"]) {
+      for (const label of ["Coding"]) {
         const option = new Option(label + " (coming later)", label);
         option.disabled = true;
         options.push(option);
@@ -268,6 +295,17 @@ doAction(async () => {
       document.querySelector(".intake h2").textContent = "New run";
       document.querySelector("#empty h2").textContent = "Choose a file to start";
       function configureMode() {
+        const research = mode.value === "research";
+        element("research-fields").hidden = !research;
+        element("file-fields").hidden = research;
+        element("source").required = !research;
+        element("repo").disabled = element("allow-research").disabled = !research;
+        element("repo").required = element("allow-research").required = research;
+        element("sample").hidden = research;
+        if (research) {
+          element("goal").placeholder = "Explain architecture and limitations";
+          return;
+        }
         const notes = mode.value === "document" ||
           (mode.value === "auto" && element("source").files[0]?.name.toLowerCase().endsWith(".txt"));
         element("source").accept = { auto: ".csv,.txt", data: ".csv", document: ".txt" }[mode.value];

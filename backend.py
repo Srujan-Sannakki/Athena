@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from athena import MAX_INPUT_BYTES, read_rows
 from planning import plan_totals, plan_with_model
 from runs import POLICIES
+from research import repository, STEPS, DEFAULT
 from workflows import MODES, REGISTRY, resolve_mode, run_workflow
 
 
@@ -50,7 +51,9 @@ def work_once():
     with connect() as db:
         row = db.execute("""
             UPDATE athena_runs SET state='running', attempts=attempts+1,
-                token=%s, expires_at=clock_timestamp()+interval '30 seconds'
+                token=%s, expires_at=clock_timestamp()+
+                CASE WHEN specification::json->>'mode'='research' THEN interval '180 seconds'
+                     ELSE interval '30 seconds' END
             WHERE id = (
                 SELECT id FROM athena_runs WHERE state='approved'
                     OR (state='running' AND expires_at <= clock_timestamp())
@@ -63,7 +66,10 @@ def work_once():
             "SELECT blank_policy FROM athena_plans WHERE run_id=%s AND version=%s AND approved_at IS NOT NULL",
             (row["id"], row["current_version"]),
         ).fetchone()["blank_policy"]
-    state, outcome = run_workflow(row)
+    if row["attempts"] > 1 and json.loads(row["specification"]).get("mode") == "research":
+        state, outcome = "needs_review", {"failures": ["Research interrupted. Create a new run to retry."]}
+    else:
+        state, outcome = run_workflow(row)
     with connect() as db:
         db.execute("""
             UPDATE athena_runs SET state=%s, outcome=%s, token=NULL, expires_at=NULL
@@ -140,7 +146,7 @@ def details(db, run_id):
 
 @app.get("/api/capabilities")
 def capabilities():
-    return {"modes": MODES, "gemini": bool(os.getenv("GEMINI_API_KEY"))}
+    return {"modes": {**MODES, "research": "GitHub Research"}, "gemini": bool(os.getenv("GEMINI_API_KEY"))}
 
 
 @app.get("/api/runs")
@@ -157,7 +163,13 @@ def show(run_id: str):
 
 def create(name, raw, goal, key, use_model, mode="auto", review=False):
     try:
-        selected = resolve_mode(mode, name, goal, use_model)
+        if mode == "research":
+            if not use_model or not os.getenv("GEMINI_API_KEY"):
+                raise ValueError("Start with --gemini and allow the two research calls.")
+            name = repository(raw.decode())
+            selected = mode
+        else:
+            selected = resolve_mode(mode, name, goal, use_model)
     except ValueError as error:
         raise Problem(str(error)) from error
     digest = sha256(raw).hexdigest()
@@ -173,7 +185,9 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
                     raise Problem("This key belongs to a different request.", 409)
                 return details(db, previous["id"])
         try:
-            if selected == "document":
+            if selected == "research":
+                spec = {"url": raw.decode(), "goal": goal or DEFAULT, "operation": "research"}
+            elif selected == "document":
                 if not raw.decode("utf-8-sig").strip() or b"\x00" in raw:
                     raise ValueError("Provide nonempty UTF-8 meeting notes.")
                 spec = {"goal": goal or "Extract action items", "operation": "actions"}
@@ -187,7 +201,7 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
             if selected == "data":
                 read_rows(raw, (spec["group_by"], spec["amount"]))
             spec["mode"] = selected
-            spec["tasks"] = [step["description"] for step in spec["graph"]] if "graph" in spec else list(REGISTRY[selected])
+            spec["tasks"] = [step["description"] for step in spec["graph"]] if "graph" in spec else (STEPS if selected == "research" else list(REGISTRY[selected]))
         except (ValueError, csv.Error) as error:
             raise Problem(str(error)) from error
         except RuntimeError as error:
@@ -199,6 +213,15 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
         """, (run_id, name, raw, digest, json.dumps(spec), key, fingerprint))
         db.execute("INSERT INTO athena_plans(run_id,version,blank_policy) VALUES (%s,1,'exclude')", (run_id,))
         return JSONResponse(details(db, run_id), status_code=201)
+
+
+@app.post("/api/research")
+def create_research(request: Request, data: dict):
+    key = request.headers.get("idempotency-key")
+    url, goal = data.get("url"), data.get("goal", "")
+    if not key or len(key) > 128 or not isinstance(url, str) or len(url) > 200 or not isinstance(goal, str) or len(goal) > 4000:
+        raise Problem("Check the repository URL, question and request key.")
+    return create("", url.strip().encode(), goal.strip(), key, data.get("consent") is True, "research")
 
 
 @app.post("/api/runs/sample")
@@ -214,6 +237,8 @@ async def upload(request: Request):
     key = headers.get("idempotency-key")
     use_model = headers.get("x-athena-gemini") == "consent"
     review = use_model and headers.get("x-athena-review") == "consent"
+    if headers.get("x-athena-mode") == "research":
+        raise Problem("Use the research form.")
     if not name.lower().endswith((".csv", ".txt")) or "/" in name or "\\" in name or len(name) > 255:
         raise Problem("Choose a CSV or TXT file.")
     if (goal or use_model) and not (key and 1 <= len(key) <= 128):
@@ -243,8 +268,8 @@ def review(run_id: str, operation: str, action: dict):
             db.execute("UPDATE athena_plans SET approved_at=now() WHERE run_id=%s AND version=%s", (run_id, version))
             db.execute("UPDATE athena_runs SET state='approved' WHERE id=%s", (run_id,))
         else:
-            if json.loads(row["specification"]).get("mode") == "document":
-                raise Problem("CSV policies do not apply to notes.")
+            if json.loads(row["specification"]).get("mode") in ("document", "research"):
+                raise Problem("This workflow has no CSV policy.")
             if action.get("blank_policy") not in POLICIES:
                 raise Problem("Choose a valid blank policy.")
             db.execute("INSERT INTO athena_plans(run_id,version,blank_policy) VALUES (%s,%s,%s)",

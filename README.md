@@ -109,7 +109,7 @@ Inputs are UTF-8 CSV files up to 5 MiB. The header contains `region` and `amount
 
 Auto routes CSV files to Data Analysis and TXT files to Document. Choose either mode explicitly to require that file type. Research and Coding are planned.
 
-Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked actions with their original source lines. The check covers exact quotations and line references. Unmarked prose is skipped, and a file without marked tasks goes to review. Gemini remains optional for CSV planning only.
+Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked actions with their original source lines. The check covers exact quotations and line references. Unmarked prose is skipped, and a file without marked tasks goes to review. Gemini is optional for CSV planning and required for GitHub Research.
 
 ## Request a multi-step Gemini plan
 
@@ -133,5 +133,20 @@ for that execution only. The final activity log records sources, attempts and st
 The manager allows four roles and two concurrent workers per execution. Only
 timeouts and connection errors get one retry of the affected role. A rejected
 check or exhausted retry blocks publication. A process crash may replay the whole
-approved workflow after its lease expires. The manager runs local functions only.
+approved workflow after its lease expires. CSV and document workers run locally.
 Gemini planning happens separately before approval and is never retried by the manager.
+
+## GitHub Research
+
+Start with `bash start-mac.sh --gemini`. Select GitHub Research and paste
+`https://github.com/ruvnet/ruflo` or another public repository root. Ask a
+documentation question, consent to two Gemini calls and create the plan.
+Approval starts the external requests. GitHub receives the repository lookup.
+Gemini receives the question, repository name and first 40,000 README characters.
+The second call also receives the draft. Keep private information out of the question.
+
+The report covers purpose, architecture and limitations. Each quote links to the
+README at the fetched commit. “Quotes checked” confirms exact text matches only.
+This workflow does not inspect implementation files, execute code or follow redirects.
+Missing evidence, quota errors and interrupted runs require review. Research uses
+a 180-second lease and does not automatically replay expired runs.

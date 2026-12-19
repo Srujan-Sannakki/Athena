@@ -91,3 +91,4 @@ summary { cursor: pointer; color: var(--green); font-size: .88rem; font-weight: 
 }
 
 #goal { width: 100%; min-width: 0; padding: 9px; border: 1px solid #d8dcd3; border-radius: 7px; font-size: .9rem; }
+#repo {width:100%; padding:.7rem; border:1px solid #ccc; border-radius:8px} #report {overflow-wrap:anywhere} #report a {color:#205742} #report h4 {margin:1.4rem 0 .4rem}

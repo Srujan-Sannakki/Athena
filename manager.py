@@ -1,4 +1,4 @@
-"""Run approved, local, side-effect-free jobs. Memory belongs to one execution."""
+"""Run approved jobs with explicit dependencies. Memory belongs to one execution."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
