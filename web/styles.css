@@ -92,3 +92,16 @@ summary { cursor: pointer; color: var(--green); font-size: .88rem; font-weight: 
 
 #goal { width: 100%; min-width: 0; padding: 9px; border: 1px solid #d8dcd3; border-radius: 7px; font-size: .9rem; }
 #repo {width:100%; padding:.7rem; border:1px solid #ccc; border-radius:8px} #report {overflow-wrap:anywhere} #report a {color:#205742} #report h4 {margin:1.4rem 0 .4rem}
+.monitor { margin-bottom: 22px; padding: 16px 22px; }
+.monitor summary { font-size: 1rem; }
+#pulse { margin-left: 12px; color: var(--muted); font-size: .85rem; font-weight: 400; }
+#metrics { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+#metrics span { background:#edf3ed; color:var(--green); border-radius:16px; padding:5px 12px; font-size:.87rem; }
+.monitor p, .monitor caption { text-align:left; color:var(--muted); font-size:.85rem; }
+.calls { overflow:auto; max-height:360px; }
+.calls table { font-size:.82rem; font-variant-numeric:tabular-nums; }
+.calls th, .calls td { white-space:nowrap; padding:9px; }
+.calls th { position:sticky; top:0; background:var(--paper); }
+.selected-call { background:#edf3ed; }
+.calls [data-result=failed] { color:#9b3024; }
+.calls [data-result=running] { color:#845509; }

@@ -113,7 +113,7 @@ def analyze(source, goal, draft=None):
         "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 2048,
                              "responseSchema": {"type": "OBJECT", "required": list(SECTIONS),
                                                 "properties": {k: section for k in SECTIONS}}},
-    }, key)
+    }, key, "Research Reviewer" if draft is not None else "Research Analyst")
 
 
 def cite(source, report):

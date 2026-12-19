@@ -5,6 +5,7 @@ from io import StringIO
 import re
 
 from orchestration import validate_graph
+from monitoring import MODEL, track, usage
 
 
 def plan_totals(goal: str, raw: bytes) -> dict:
@@ -133,23 +134,31 @@ def gemini_plan(goal, header, *, draft=None):
         schema = payload["generationConfig"]["responseSchema"]
         schema["properties"]["assessment"] = {"type": "STRING"}
         schema["required"].append("assessment")
-    return send_gemini(payload, key)
+    return send_gemini(payload, key, "CSV Reviewer" if draft is not None else "Planner")
 
 
-def send_gemini(payload, key):
+def send_gemini(payload, key, agent):
+    with track(agent) as call:
+        return _request(payload, key, call)
+
+
+def _request(payload, key, call):
     import httpx
     import json
     try:
         response = httpx.post(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+            f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
             headers={"x-goog-api-key": key}, json=payload, timeout=20,
         )
+        call["http_status"] = response.status_code
         if response.status_code == 429:
             raise RuntimeError("Gemini quota reached. Try later or use local planning.")
         if response.status_code in (400, 401, 403):
             raise RuntimeError("Gemini rejected the request. Check your key and project access.")
         response.raise_for_status()
-        candidate = response.json()["candidates"][0]
+        data = response.json()
+        usage(call, data)
+        candidate = data["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise RuntimeError("Gemini did not finish the response. Review the request.")
         return json.loads(candidate["content"]["parts"][0]["text"])

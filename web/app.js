@@ -283,6 +283,8 @@ doAction(async () => {
     const config = await capabilities.json();
     element("model-option").hidden = !config.gemini;
     if (config.modes) {
+      element("monitor").hidden = false;
+      refreshMonitor();
       const mode = element("mode");
       const options = Object.entries(config.modes).map(([value, label]) => new Option(label, value));
       for (const label of ["Coding"]) {
@@ -348,3 +350,51 @@ window.setInterval(async () => {
     polling = false;
   }
 }, 1000);
+
+function showCalls(calls) {
+  const counts = new Map();
+  const agents = new Map();
+  let cost = 0, measured = 0;
+  const rows = calls.map(call => {
+    counts.set(call.status, (counts.get(call.status) || 0) + 1);
+    agents.set(call.agent, (agents.get(call.agent) || 0) + 1);
+    if (call.input_tokens != null && call.output_tokens != null) {
+      cost += (call.input_tokens * .25 + (call.output_tokens + (call.thinking_tokens ?? 0)) * 1.5) / 1e6;
+      measured++;
+    }
+    const row = document.createElement("tr");
+    if (call.run_id === currentRun?.id) row.className = "selected-call";
+    const seconds = call.duration_ms == null ? null : (call.duration_ms / 1000).toFixed(2);
+    const values = [new Date(call.started).toLocaleString(), call.run_id.slice(0, 8), call.agent,
+      call.provider + " / " + call.model, call.status, call.http_status, seconds,
+      call.input_tokens, call.output_tokens, call.thinking_tokens];
+    for (const value of values) row.insertCell().textContent = value ?? "—";
+    row.cells[4].dataset.result = call.status;
+    return row;
+  });
+  element("calls").replaceChildren(...rows);
+  element("pulse").textContent = calls.length
+    ? ["running", "success", "failed", "unknown"].map(k => (counts.get(k) || 0) + " " + k).join(" · ")
+    : "No calls recorded yet";
+  element("metrics").replaceChildren(...Array.from(agents, ([agent, count]) => {
+    const badge = document.createElement("span");
+    badge.textContent = agent + " · " + count;
+    return badge;
+  }));
+  element("usage-note").textContent = calls.length
+    ? "Free-tier estimate $0.00 (assumed). " + (measured
+      ? "Standard paid equivalent ≈ $" + cost.toFixed(6) + " for " + measured + " of " + calls.length + " calls with usage. Includes reported thinking tokens. No cache discounts."
+      : "Waiting for token counts.") + " Highlighted rows belong to the selected run."
+    : "Start a new Gemini workflow to see calls here. Earlier runs have no recorded metrics.";
+}
+
+async function refreshMonitor() {
+  if (!document.hidden) {
+    try {
+      showCalls(await request("/api/monitor"));
+    } catch {
+      element("pulse").textContent = "Update unavailable · Data may be stale";
+    }
+  }
+  window.setTimeout(refreshMonitor, element("monitor").open || busy || currentRun?.state === "running" ? 1200 : 6000);
+}

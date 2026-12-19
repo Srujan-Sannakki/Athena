@@ -17,6 +17,18 @@
 
   <main class="frame">
     <h1>Workflows</h1>
+    <details class="panel monitor" id="monitor" hidden>
+      <summary>AI monitoring <span id="pulse"></span></summary>
+      <div id="metrics"></div>
+      <p id="usage-note"></p>
+      <div class="calls">
+        <table><caption>Latest 100 Gemini calls · Local time · Duration in seconds</caption>
+          <thead><tr><th>Started</th><th>Run</th><th>Agent</th><th>Provider / model</th><th>Status</th><th>HTTP</th><th>Seconds</th><th>Input</th><th>Output</th><th>Thinking</th></tr></thead>
+          <tbody id="calls"></tbody>
+        </table>
+      </div>
+      <p>Token counts come from Gemini. A dash means unavailable. Success means Athena parsed a response. Workflow checks run separately.</p>
+    </details>
     <div class="workspace">
       <aside class="sidebar" aria-label="Manage runs">
         <section class="panel intake">

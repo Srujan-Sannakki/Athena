@@ -1,6 +1,7 @@
 """Run approved jobs with explicit dependencies. Memory belongs to one execution."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from contextvars import copy_context
 from datetime import datetime, timezone
 from graphlib import TopologicalSorter
 from typing import Callable
@@ -49,7 +50,7 @@ class AgentManager:
                 for role in order.get_ready():
                     job = self.jobs[role]
                     inputs = tuple(memory[source] for source in job.sources)
-                    pending[role] = pool.submit(invoke, role, job, inputs)
+                    pending[role] = pool.submit(copy_context().run, invoke, role, job, inputs)
                 for role, future in pending.items():
                     state, value, events = future.result()
                     log.extend(events)

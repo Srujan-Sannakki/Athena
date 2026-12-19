@@ -21,12 +21,17 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from athena import MAX_INPUT_BYTES, read_rows
 from planning import plan_totals, plan_with_model
 from runs import POLICIES
+from monitoring import monitor
 from research import repository, STEPS, DEFAULT
 from workflows import MODES, REGISTRY, resolve_mode, run_workflow
 
 
 ROOT = Path(__file__).resolve().parent
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS athena_calls (
+    id text PRIMARY KEY, started timestamptz DEFAULT clock_timestamp(), metrics jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS athena_calls_time ON athena_calls(started DESC);
 CREATE TABLE IF NOT EXISTS athena_runs (
     id text PRIMARY KEY, input_name text NOT NULL, input_bytes bytea NOT NULL,
     input_sha256 text NOT NULL, specification text NOT NULL,
@@ -45,6 +50,14 @@ CREATE TABLE IF NOT EXISTS athena_plans (
 
 def connect():
     return psycopg.connect(os.environ["ATHENA_DATABASE_URL"], row_factory=dict_row, connect_timeout=5)
+
+
+def save_call(call):
+    with connect() as db:
+        db.execute("""
+            INSERT INTO athena_calls(id, metrics) VALUES (%s, %s::jsonb)
+            ON CONFLICT (id) DO UPDATE SET metrics=excluded.metrics
+        """, (call["id"], json.dumps(call)))
 
 
 def work_once():
@@ -69,7 +82,8 @@ def work_once():
     if row["attempts"] > 1 and json.loads(row["specification"]).get("mode") == "research":
         state, outcome = "needs_review", {"failures": ["Research interrupted. Create a new run to retry."]}
     else:
-        state, outcome = run_workflow(row)
+        with monitor(row["id"], save_call):
+            state, outcome = run_workflow(row)
     with connect() as db:
         db.execute("""
             UPDATE athena_runs SET state=%s, outcome=%s, token=NULL, expires_at=NULL
@@ -144,6 +158,22 @@ def details(db, run_id):
     return row
 
 
+@app.get("/api/monitor")
+def call_history():
+    with connect() as db:
+        rows = db.execute("""
+            SELECT started, metrics, started < now() - interval '3 minutes' AS stale
+            FROM athena_calls ORDER BY started DESC LIMIT 100
+        """).fetchall()
+    calls = []
+    for row in rows:
+        call = row["metrics"]
+        if call["status"] == "running" and row["stale"]:
+            call["status"] = "unknown"
+        calls.append(dict(call, started=row["started"]))
+    return calls
+
+
 @app.get("/api/capabilities")
 def capabilities():
     return {"modes": {**MODES, "research": "GitHub Research"}, "gemini": bool(os.getenv("GEMINI_API_KEY"))}
@@ -184,6 +214,7 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
                 if previous["fingerprint"] != fingerprint:
                     raise Problem("This key belongs to a different request.", 409)
                 return details(db, previous["id"])
+        run_id = uuid4().hex
         try:
             if selected == "research":
                 spec = {"url": raw.decode(), "goal": goal or DEFAULT, "operation": "research"}
@@ -192,7 +223,8 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
                     raise ValueError("Provide nonempty UTF-8 meeting notes.")
                 spec = {"goal": goal or "Extract action items", "operation": "actions"}
             elif use_model:
-                spec = plan_with_model(goal, raw, consent=use_model, review=review)
+                with monitor(run_id, save_call):
+                    spec = plan_with_model(goal, raw, consent=use_model, review=review)
             elif goal:
                 spec = plan_totals(goal, raw)
             else:
@@ -206,7 +238,6 @@ def create(name, raw, goal, key, use_model, mode="auto", review=False):
             raise Problem(str(error)) from error
         except RuntimeError as error:
             raise Problem(str(error), 503) from error
-        run_id = uuid4().hex
         db.execute("""
             INSERT INTO athena_runs(id,input_name,input_bytes,input_sha256,specification,request_key,fingerprint)
             VALUES (%s,%s,%s,%s,%s,%s,%s)

@@ -155,3 +155,20 @@ Gemini selects passage IDs from the pinned README excerpt. Athena looks up
 each ID locally and copies the original text, preserving line breaks. Unknown IDs,
 unexpected fields and blank findings block publication. Check that each quotation
 supports its interpretation. Older failed runs need a fresh plan.
+
+## AI monitoring
+
+Expand AI monitoring above New run to inspect the latest 100 Gemini requests
+across this local workspace. Open it before creating or approving a run to see
+live updates. Calls that finish between refreshes still appear in the history.
+Highlighted rows belong to the selected run. A failed planning attempt may
+have a call ID and run ID without a saved workflow. Success means a parsed
+Gemini response. Validation or citation checks can still fail afterwards.
+
+The backend writes metadata to athena_calls in separate transactions. No
+API keys, prompts or response bodies are stored in that table. Calls with no
+completion after three minutes display as unknown. History starts after upgrade.
+The display assumes the free tier and also estimates standard text pricing
+at $0.25 per million input and $1.50 per million output tokens including
+reported thinking tokens. Missing usage and cache discounts are excluded.
+See https://ai.google.dev/gemini-api/docs/pricing for current rates.
