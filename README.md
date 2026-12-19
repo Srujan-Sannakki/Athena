@@ -150,3 +150,8 @@ README at the fetched commit. “Quotes checked” confirms exact text matches o
 This workflow does not inspect implementation files, execute code or follow redirects.
 Missing evidence, quota errors and interrupted runs require review. Research uses
 a 180-second lease and does not automatically replay expired runs.
+
+Gemini selects passage IDs from the pinned README excerpt. Athena looks up
+each ID locally and copies the original text, preserving line breaks. Unknown IDs,
+unexpected fields and blank findings block publication. Check that each quotation
+supports its interpretation. Older failed runs need a fresh plan.

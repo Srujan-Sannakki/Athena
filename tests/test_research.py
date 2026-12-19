@@ -26,7 +26,7 @@ class ResearchTests(unittest.TestCase):
         sha = "a" * 40
         quote = "A documented component."
         readme = {"path": "README.md", "content": base64.b64encode(("# Title\n" + quote).encode()).decode()}
-        report = {name: {"finding": "Example", "quote": quote} for name in research.SECTIONS}
+        report = {name: {"finding": "Example", "passage_id": "P1"} for name in research.SECTIONS}
         def stream(*args, **kwargs):
             from contextlib import nullcontext
             result = next(responses)
@@ -40,7 +40,7 @@ class ResearchTests(unittest.TestCase):
             self.assertEqual(result["sections"][0]["link"], url + "/blob/" + sha + "/README.md#L2")
             self.assertEqual(len(result["agent_log"]), 4)
             responses = iter([b'{}', sha.encode(), json.dumps(readme).encode()])
-            report["Purpose"]["quote"] = "This was invented."
+            report["Purpose"]["passage_id"] = "P999"
             state, result = run_workflow(run)
             self.assertEqual(state, "needs_review")
             self.assertNotIn("sections", result)
@@ -50,3 +50,16 @@ class ResearchTests(unittest.TestCase):
         with patch("backend.connect") as db, self.assertRaises(backend.Problem):
             backend.create("", b"https://github.com/ruvnet/ruflo", "", "key", False, "research")
         db.assert_not_called()
+
+    def test_wrapped_and_duplicate_passages(self):
+        paragraph = "A financial dashboard\nwith an assistant."
+        source = {"excerpt": "# Demo\n\n" + paragraph + "\n\n" + paragraph,
+                  "url": "https://github.com/a/b", "language": None,
+                  "revision": "abc", "truncated": False}
+        report = {name: {"finding": "Summary", "passage_id": "P2"} for name in research.SECTIONS}
+        item = research.cite(source, report)["sections"][0]
+        self.assertEqual(item["quote"], paragraph)
+        self.assertTrue(item["link"].endswith("#L6"))
+        report["Purpose"]["quote"] = "An invented quotation"
+        with self.assertRaises(ValueError):
+            research.cite(source, report)
