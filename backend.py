@@ -19,14 +19,14 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from athena import MAX_INPUT_BYTES, read_rows
-from planning import plan_totals, plan_with_model
+from core.planning import plan_totals, plan_with_model
 from runs import POLICIES
-from monitoring import monitor
-import goals
+from core.monitoring import monitor
+from core import goals
 from studio import api as studio_api
-from research import repository, steps, DEFAULT
-from web_sources import public_url
-from workflows import MODES, REGISTRY, resolve_mode, run_workflow
+from core.research import repository, steps, DEFAULT
+from core.web_sources import public_url
+from core.workflows import MODES, REGISTRY, resolve_mode, run_workflow
 
 
 ROOT = Path(__file__).resolve().parent

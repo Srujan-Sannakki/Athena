@@ -11,7 +11,7 @@ import sys
 import time
 from uuid import uuid4
 
-from planning import plan_totals
+from core.planning import plan_totals
 from athena import calculate, format_amount, read_input, read_rows, verify
 
 

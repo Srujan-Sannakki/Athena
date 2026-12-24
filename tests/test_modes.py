@@ -1,7 +1,7 @@
 from hashlib import sha256
 import unittest
 
-from workflows import check_notes, resolve_mode, run_workflow
+from core.workflows import check_notes, resolve_mode, run_workflow
 
 
 class ModeTests(unittest.TestCase):

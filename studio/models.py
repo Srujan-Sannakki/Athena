@@ -5,7 +5,7 @@ import re
 import httpx
 import subprocess
 import sys
-from monitoring import MODEL
+from core.monitoring import MODEL
 
 MODELS = {"Gemini": MODEL, "OpenAI": os.getenv("ATHENA_OPENAI_MODEL","gpt-4.1-mini"),
           "Claude": os.getenv("ATHENA_CLAUDE_MODEL","claude-sonnet-4-6"),

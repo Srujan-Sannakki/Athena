@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import httpx
 
-import research
-from workflows import run_workflow
+from core import research
+from core.workflows import run_workflow
 
 
 class ResearchTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class ResearchTests(unittest.TestCase):
             result = next(responses)
             return nullcontext(httpx.Response(200, content=result))
         with patch.dict("os.environ", GEMINI_API_KEY="test"), patch("httpx.stream", stream), \
-                patch("research.send_gemini", return_value=report) as model:
+                patch("core.research.send_gemini", return_value=report) as model:
             responses = iter([b'{"language":"Python"}', sha.encode(), json.dumps(readme).encode()])
             state, result = run_workflow(run)
             self.assertEqual(state, "verified", result)
@@ -68,9 +68,9 @@ class ResearchTests(unittest.TestCase):
             research.cite(source, report)
 
     def test_open_search(self):
-        from web_sources import collect
+        from core.web_sources import collect
         html = '<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fdoc">Doc</a>'
-        with patch("web_sources.read", side_effect=[
+        with patch("core.web_sources.read", side_effect=[
             ("https://html.duckduckgo.com/", html, "text/html"),
             ("https://example.org/doc", "<script>ignore</script><p>A relevant statement</p>", "text/html"),
         ]) as reader:
@@ -79,7 +79,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(pages[0]["excerpt"], "A relevant statement")
 
     def test_direct_page_partial(self):
-        with patch("web_sources.read", return_value=("https://example.org", "A relevant statement", "text/plain")) as reader:
+        with patch("core.web_sources.read", return_value=("https://example.org", "A relevant statement", "text/plain")) as reader:
             source = research.gather({"kind": "page", "url": "https://example.org", "goal": "How?"})
         reader.assert_called_once_with("https://example.org")
         answer = research.cite(source, {"findings": [
@@ -89,7 +89,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(len(answer["sections"]), 1)
 
     def test_private_redirect(self):
-        from web_sources import read
+        from core.web_sources import read
         with patch("socket.getaddrinfo", side_effect=[
             [(0, 0, 0, "", ("93.184.216.34", 443))], [(0, 0, 0, "", ("127.0.0.1", 443))]]), \
              patch("httpx.Client.stream") as stream:
@@ -99,7 +99,7 @@ class ResearchTests(unittest.TestCase):
             self.assertEqual(stream.call_count, 1)
 
     def test_dynamic_schema(self):
-        with patch.dict("os.environ", GEMINI_API_KEY="test"), patch("research.send_gemini") as model:
+        with patch.dict("os.environ", GEMINI_API_KEY="test"), patch("core.research.send_gemini") as model:
             research.analyze({"evidence": {"P7": {"quote":"Test"}}}, "How do I install it?")
         payload = model.call_args.args[0]
         schema = payload["generationConfig"]["responseSchema"]

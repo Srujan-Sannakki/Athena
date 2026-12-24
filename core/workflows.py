@@ -2,11 +2,11 @@
 
 import json
 import re
-from manager import AgentManager, Job
+from core.manager import AgentManager, Job
 from hashlib import sha256
 
 from runs import evaluate
-from orchestration import execute_graph
+from core.orchestration import execute_graph
 
 MODES = {
     "auto": "Auto",
@@ -74,9 +74,9 @@ def run_workflow(run):
         return "needs_review", {"failures": ["Input integrity check failed."]}
     spec = json.loads(run["specification"])
     if spec.get("mode") == "research":
-        from research import research
+        from core.research import research
         if spec.get("kind") == "goal":
-            from goals import execute
+            from core.goals import execute
             if json.dumps(spec, sort_keys=True).encode() != run["input_bytes"]:
                 return "needs_review", {"failures": ["Saved goal or plan changed."]}
             return execute(spec)

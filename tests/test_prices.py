@@ -2,9 +2,9 @@ from datetime import date, datetime, timezone
 from unittest.mock import patch
 import unittest
 
-import goals
-import prices
-import web_sources
+from core import goals
+from core import prices
+from core import web_sources
 
 
 class PriceTests(unittest.TestCase):
@@ -15,8 +15,8 @@ class PriceTests(unittest.TestCase):
                 "indicators": {"quote": [{"close": [100, 120, None, 90, 110]}]}}]}}
 
     @patch.dict("os.environ", GEMINI_API_KEY="test")
-    @patch("prices.httpx.get")
-    @patch("goals.send_gemini")
+    @patch("core.prices.httpx.get")
+    @patch("core.goals.send_gemini")
     def test_price_goal(self, model, get):
         model.return_value = {"steps": [{"tool": "prices", "argument": "TCS.NS 2025-01-01 2025-01-05", "inputs": []}]}
         spec = goals.plan("analyse the stock price of tcs 2025, and tell me any pattern you see.", "")
@@ -36,7 +36,7 @@ class PriceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prices.observations(self.fixture(), "TCS.NS", date(2025,1,1), date(2025,1,1))
 
-    @patch("web_sources.read")
+    @patch("core.web_sources.read")
     def test_search_fallback(self, read):
         read.side_effect = [ValueError("HTTP 202"), ("", '<a class="result-link" href="https://example.org/">Example</a>', "text/html"),
                             ("https://example.org/", "Real content here", "text/plain")]
@@ -44,7 +44,7 @@ class PriceTests(unittest.TestCase):
         self.assertIn("lite.duckduckgo.com", read.call_args_list[1].args[0])
 
     @patch.dict("os.environ", GEMINI_API_KEY="test")
-    @patch("goals.send_gemini")
+    @patch("core.goals.send_gemini")
     def test_reject_unrequested_forecast(self, model):
         model.return_value = {"steps": [
             {"tool": "search", "argument": "TCS stock price forecast 2026 analysis", "inputs": []},

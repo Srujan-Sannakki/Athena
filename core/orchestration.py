@@ -1,6 +1,6 @@
 """Validate the proposed graph and pass checked totals to local specialists."""
 
-from manager import AgentManager, Job
+from core.manager import AgentManager, Job
 from types import MappingProxyType
 from decimal import Decimal
 from graphlib import TopologicalSorter

@@ -1,6 +1,6 @@
 # Athena user story coverage
 
-Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with STUDIO.md and tests/test_studio.py.
+Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with the [Studio guide](STUDIO.md) and [Studio tests](../tests/test_studio.py).
 
 | Story | Status | Evidence or gap |
 |---|---|---|

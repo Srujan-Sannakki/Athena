@@ -1,14 +1,14 @@
 """Compile a proposed goal into a bounded graph of approved tools."""
 import json
 from datetime import date
-import prices
+from core import prices
 import re
 import os
 import httpx
-from manager import AgentManager, Job
-from planning import send_gemini
-from research import gather, analyze, cite, repository
-from web_sources import public_url
+from core.manager import AgentManager, Job
+from core.planning import send_gemini
+from core.research import gather, analyze, cite, repository
+from core.web_sources import public_url
 
 TOOLS = {
     "prices": "Fetch Yahoo Finance daily closes and compute price patterns locally. Can be the final result or input to answer. Argument: SYMBOL YYYY-MM-DD YYYY-MM-DD (inclusive).",

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 
-from planning import plan_with_model
+from core.planning import plan_with_model
 
 
 class ModelTests(unittest.TestCase):
@@ -78,6 +78,6 @@ class ModelTests(unittest.TestCase):
                          dict(draft, assessment="OK", tasks=[]),
                          dict(draft, assessment="Please clarify", operation="unsupported"),
                          draft]:
-            with patch("planning.gemini_plan", side_effect=[draft, response]):
+            with patch("core.planning.gemini_plan", side_effect=[draft, response]):
                 with self.assertRaises(ValueError):
                     plan_with_model(self.goal, self.raw, consent=True, review=True)

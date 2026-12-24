@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 import unittest
 
-from orchestration import validate_graph
-from planning import plan_with_model
-from workflows import run_workflow
+from core.orchestration import validate_graph
+from core.planning import plan_with_model
+from core.workflows import run_workflow
 
 
 class GraphTests(unittest.TestCase):
@@ -44,7 +44,7 @@ class GraphTests(unittest.TestCase):
     def test_parallel_handoff(self):
         from threading import Barrier
         from unittest.mock import patch
-        from orchestration import summarize
+        from core.orchestration import summarize
         ready = Barrier(2)
 
         def synchronized(tool, totals):
@@ -52,7 +52,7 @@ class GraphTests(unittest.TestCase):
                 ready.wait(timeout=3)
             return summarize(tool, totals)
 
-        with patch("orchestration.summarize", synchronized):
+        with patch("core.orchestration.summarize", synchronized):
             state, outcome = self.execute(b"City,Revenue\nGoa,1\n")
         self.assertEqual(state, "verified")
         self.assertEqual([e["role"] for e in outcome["agent_log"]],
@@ -60,7 +60,7 @@ class GraphTests(unittest.TestCase):
 
     def test_failure_blocks_publication(self):
         from unittest.mock import patch
-        with patch("orchestration.summarize", side_effect=ValueError):
+        with patch("core.orchestration.summarize", side_effect=ValueError):
             state, outcome = self.execute(b"City,Revenue\nGoa,1\n")
         self.assertEqual(state, "needs_review")
         self.assertNotIn("insights", outcome)
@@ -68,7 +68,7 @@ class GraphTests(unittest.TestCase):
 
     def test_retry_only_unavailable_role(self):
         from unittest.mock import patch
-        from orchestration import summarize
+        from core.orchestration import summarize
         calls = []
 
         def flaky(tool, groups):
@@ -77,7 +77,7 @@ class GraphTests(unittest.TestCase):
                 raise TimeoutError
             return summarize(tool, groups)
 
-        with patch("orchestration.summarize", flaky):
+        with patch("core.orchestration.summarize", flaky):
             state, outcome = self.execute(b"City,Revenue\nGoa,10\n")
         self.assertEqual(state, "verified")
         self.assertCountEqual(calls, ["highest", "lowest", "grand_total", "grand_total"])
@@ -86,7 +86,7 @@ class GraphTests(unittest.TestCase):
     def test_retry_limit_and_verification_gate(self):
         from unittest.mock import patch
         raw = b"City,Revenue\nGoa,10\nGoa,\n"
-        with patch("orchestration.summarize", side_effect=TimeoutError) as tool:
+        with patch("core.orchestration.summarize", side_effect=TimeoutError) as tool:
             state, result = self.execute(raw, "reject")
             tool.assert_not_called()
             self.assertEqual(state, "needs_review")

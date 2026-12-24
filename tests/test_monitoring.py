@@ -1,9 +1,9 @@
 import unittest
 from unittest.mock import patch
 
-from manager import AgentManager, Job
-from monitoring import monitor
-from planning import send_gemini
+from core.manager import AgentManager, Job
+from core.monitoring import monitor
+from core.planning import send_gemini
 
 
 class MonitoringTests(unittest.TestCase):

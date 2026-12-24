@@ -7,9 +7,9 @@ from urllib.parse import quote
 
 import httpx
 
-from manager import AgentManager, Job
-from planning import send_gemini
-import web_sources
+from core.manager import AgentManager, Job
+from core.planning import send_gemini
+from core import web_sources
 
 DEFAULT = "Explain this source for a beginner, including practical examples."
 

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="310" viewBox="0 0 1200 310" fill="none">
+<title>Athena — Plan, approve and verify agent workflows</title>
+<defs>
+<linearGradient id="sky"><stop stop-color="#f5f9ff"/><stop offset="1" stop-color="#bdd6ff"/></linearGradient>
+<linearGradient id="stone" x2="1" y2=".3"><stop stop-color="#3263ce"/><stop offset="1" stop-color="#819ff1"/></linearGradient>
+<linearGradient id="far" x2="0" y2="1"><stop stop-color="#91b4ff"/><stop offset="1" stop-color="#ecf4ff"/></linearGradient>
+<linearGradient id="near" x2=".3" y2="1"><stop stop-color="#3061ca"/><stop offset="1" stop-color="#90b1fd"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".46" stop-color="white"/></linearGradient>
+<mask id="mist"><path fill="url(#fade)" d="M0 0h900v380H0z"/></mask>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".62" numOctaves="3" stitchTiles="stitch"/></filter>
+<g id="column">
+<path d="M0 0h17v4H0zM2 4h13l-2 5H4zM4 9h9l1 66H3z" fill="#3461c1"/>
+<path d="M0 0h12v3H0zM2 4h10l-2 4H4zM4 9h6v66H3z" fill="#f9fcff"/>
+<path d="M6 11 5 74M9 11 8 74" stroke="#adcaff" stroke-width="1.4"/>
+</g>
+<path id="pine" d="M0 0q-5-16 0-40Q6-17 2 0z" fill="#244ea4"/>
+<path id="spark" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8" fill="#4674cc"/>
+</defs>
+<rect width="1200" height="310" fill="url(#sky)"/>
+<g transform="translate(320 0) scale(.98)"><g mask="url(#mist)">
+<circle cx="654" cy="176" r="132" stroke="#96b8ef" stroke-width=".8"/>
+<circle cx="654" cy="176" r="157" stroke="#afcafa" stroke-dasharray="2 5"/>
+<circle cx="654" cy="176" r="103" fill="#fffefa" opacity=".9"/>
+<circle cx="533" cy="123" r="3" fill="#719cec"/>
+<use xlink:href="#spark" x="596" y="57"/><use xlink:href="#spark" x="812" y="114"/>
+<use xlink:href="#spark" transform="translate(472 85) scale(.65)"/>
+<path d="M296 176h170m-54-5h85m281-30h98m-155 39h155M369 144h101m-54-4h107" stroke="#fff" stroke-width="2" opacity=".9"/>
+<path d="m261 235 88-33 43 9 69-23 37 8 61-24 70 20 117-25 42 9 51-17 47 12 27-8v169H242" fill="#c5daff"/>
+<path d="m50 254 111-31 80 11 118-20 55 16 73-20 54-13 48 24 84-14 55 6 50-24 44-1 78-19v160H50" fill="url(#far)"/>
+<path d="m118 330 145-61 43-2 38-18 26-2 57-22 69 13 62-6 43-29 81 34 53-15 48-7 49-7 68-18v190H50" fill="#88adf4"/>
+<path d="m381 306 80-46 41-8 14-11 23-5 15-18 25-9 31-7 90 7 25 11 32 5 33 23 44-13 41-8 30-9v162H330" fill="url(#near)"/>
+<g transform="translate(541 91) rotate(-3)">
+<path d="M3 43h159v76H3z" fill="url(#stone)"/>
+<path d="M3 40h143v79H3z" fill="#547fde"/>
+<path d="M14 48h125v70H14z" fill="#3762bc"/>
+<path d="M18 48h9v71h-9zM44 48h9v71h-9zM70 48h9v71h-9zM96 48h9v71h-9zM122 48h9v71h-9z" fill="#88a9ed"/>
+<g transform="translate(0 43)">
+<use xlink:href="#column"/><use xlink:href="#column" x="26"/><use xlink:href="#column" x="52"/><use xlink:href="#column" x="78"/><use xlink:href="#column" x="104"/><use xlink:href="#column" x="130"/>
+<use xlink:href="#column" x="147" opacity=".45"/><use xlink:href="#column" x="161" opacity=".55"/>
+</g>
+<path d="M-4 29h155v15H-4z" fill="#eaf4ff"/>
+<path d="M0 37h146" stroke="#789be2" stroke-width="6" stroke-dasharray="4 6"/>
+<path d="M150 30 181 40v10l-31-6z" fill="#2757ad"/>
+<path d="M-9 29 72 0l84 29v4H-9z" fill="#fff"/>
+<path d="M72 0 133 13l53 27-31-7v-4z" fill="#5784da"/>
+<path d="m5 28 67-23 68 23z" fill="#5b87d6"/>
+<path d="M14 27 72 9l57 18-36-4-21-9-23 8z" fill="#a8c5fa"/>
+<path d="M-5 118h155v4H-5zm-5 5h164v4H-10zm-4 5h172v5H-14z" fill="#ebf4ff"/>
+<path d="m150 118 31 5 6 12-29-2z" fill="#3465be"/>
+</g>
+<g><use xlink:href="#pine" x="531" y="230"/><use xlink:href="#pine" x="521" y="234"/><use xlink:href="#pine" x="750" y="231"/><use xlink:href="#pine" x="762" y="236"/></g>
+<path d="m302 359 114-64 86-55 43-7 24-11 98-7 34 8 17-4 44 13 31 20 32 3 75-33v164H320" fill="#3665bf"/>
+<path d="m495 279 49-39 36-15-22 24 17 1-66 26 37-5-53 29zm98-48 58-12 38 6-48 4-21 21-53 15z" fill="#81a4eb"/>
+<path d="M0 340q214-111 365-59t304-14q43-25 111-21l120-19v156H0" fill="#5885df"/>
+<path d="M351 362q73-67 251-59t298-62v150H300" fill="#2e5ab7"/>
+<path d="M900 255q-91 2-210 61L558 380h342" fill="#194592"/>
+<g stroke="#365da8" stroke-width="1.6" stroke-linecap="round"><path d="M419 116q6-2 10 3 3-7 10-7m-38 19q5-2 8 2 2-5 7-6m44-21q4-1 7 2 2-5 7-5"/></g>
+</g>
+</g>
+<g transform="translate(68 54)" font-family="Arial, sans-serif">
+<path fill="#315de5" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/>
+<path fill="#7fa8ff" d="M20 1 0 38 10 34 24 9Z"/>
+<path fill="#193880" d="m19 23 6 11-10-4Z"/>
+<text x="55" y="29" font-size="17" font-weight="bold" letter-spacing="4" fill="#2851ad">AGENT WORKSPACE</text>
+<text x="-4" y="145" font-size="112" font-family="Georgia,serif" letter-spacing="-5" fill="#10234d">Athena</text>
+<text y="201" font-size="23" fill="#324e7b">Plan the work. Approve the plan. Check the result.</text>
+</g></svg>

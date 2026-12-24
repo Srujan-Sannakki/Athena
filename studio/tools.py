@@ -10,10 +10,10 @@ from statistics import median
 
 from . import extensions
 from athena import calculate, format_amount, read_rows, verify
-from workflows import extract, check_notes
-from research import gather, repository
-from web_sources import public_url
-from prices import parse, history
+from core.workflows import extract, check_notes
+from core.research import gather, repository
+from core.web_sources import public_url
+from core.prices import parse, history
 
 # label, accepted parent types, output, default instructions
 TOOLS = {

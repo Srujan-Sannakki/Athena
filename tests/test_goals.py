@@ -4,8 +4,8 @@ from hashlib import sha256
 from threading import Barrier
 from unittest.mock import patch
 
-import goals
-from workflows import run_workflow
+from core import goals
+from core.workflows import run_workflow
 
 
 def step(tool, argument, *inputs):
@@ -15,7 +15,7 @@ def step(tool, argument, *inputs):
 @patch.dict("os.environ", GEMINI_API_KEY="test")
 class GoalTests(unittest.TestCase):
     def propose(self, nodes, goal="A user goal"):
-        with patch("goals.send_gemini", return_value={"steps": nodes}), patch("goals.gather") as fetch:
+        with patch("core.goals.send_gemini", return_value={"steps": nodes}), patch("core.goals.gather") as fetch:
             spec = goals.plan(goal, "")
             fetch.assert_not_called()
             return dict(spec, mode="research")
@@ -29,7 +29,7 @@ class GoalTests(unittest.TestCase):
 
     def test_writer_no_search(self):
         spec = self.propose([step("write", "Invite the team")])
-        with patch("goals.gather") as fetch, patch("goals.send_gemini", return_value={"text": "Welcome!"}):
+        with patch("core.goals.gather") as fetch, patch("core.goals.send_gemini", return_value={"text": "Welcome!"}):
             state, outcome = self.run_saved(spec)
             self.assertEqual((state, outcome["text"]), ("verified", "Welcome!"))
             fetch.assert_not_called()
@@ -42,7 +42,7 @@ class GoalTests(unittest.TestCase):
         a, b = "https://example.org/a", "https://example.org/b"
         spec = self.propose([step("page", a), step("page", b), step("links", "List links", 1, 2)],
                             f"List {a} and {b}")
-        with patch("goals.gather", side_effect=fetch), patch("goals.send_gemini") as model:
+        with patch("core.goals.gather", side_effect=fetch), patch("core.goals.send_gemini") as model:
             state, result = self.run_saved(spec)
             self.assertEqual(state, "verified")
             self.assertEqual(result["links"], [a, b])
@@ -54,7 +54,7 @@ class GoalTests(unittest.TestCase):
         source = {"sources": ["https://example.org"], "warning": "",
                   "evidence": {"P7": {"quote": "Source text", "link": "https://example.org"}}}
         result = {"findings": [{"title": "History", "finding": "Result", "passage_id": "P1"}]}
-        with patch("goals.gather", return_value=source), patch("goals.analyze", return_value=result) as model:
+        with patch("core.goals.gather", return_value=source), patch("core.goals.analyze", return_value=result) as model:
             state, outcome = self.run_saved(spec)
             self.assertEqual(model.call_count, 2)
             self.assertEqual(outcome["sections"][0]["quote"], "Source text")
@@ -66,6 +66,6 @@ class GoalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.propose(nodes)
         spec = self.propose([step("write", "Draft")])
-        with patch("goals.send_gemini") as model:
+        with patch("core.goals.send_gemini") as model:
             self.assertEqual(self.run_saved(spec, change=True)[0], "needs_review")
             model.assert_not_called()
