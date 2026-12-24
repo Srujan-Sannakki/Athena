@@ -7,7 +7,7 @@ function error(message=""){$("error").hidden=!message;$("error").textContent=mes
 async function act(fn){
   if(busy)return;
   busy=true;error();
-  try{await fn()}catch(e){error(e.message)}finally{busy=false}
+  try{await fn()}catch(e){error(e.message)}finally{busy=false;syncForm()}
 }
 const on=(id,fn)=>$(id).onclick=()=>act(fn);
 function button(label,fn,cls){const b=el("button",label,cls);b.onclick=()=>act(fn);return b}
@@ -17,7 +17,12 @@ async function call(path,data){
   if(!r.ok)throw Error(x.detail||"Request failed");
   return x
 }
-function view(id){for(const k of ["create","editor","detail","saved"])$(k).hidden=k!==id}
+function view(id){
+  sidebar(false);
+  $("pageTitle").textContent={create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library"}[id];
+  $("library").classList.toggle("active",id==="saved");
+  if(id!=="detail")$("runs").querySelector(".active")?.classList.remove("active");
+  for(const k of ["create","editor","detail","saved"])$(k).hidden=k!==id}
 function start(){receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
 function money(n){return n<0?"Unconfigured":"₹"+(n/100).toFixed(2)}
 function inspect(title,data){$("inspectTitle").textContent=title;$("contents").textContent=typeof data==="string"?data:JSON.stringify(data,null,2);$("inspect").showModal()}
@@ -28,10 +33,10 @@ async function refresh(){
   $("role").textContent=home.role+(home.stopped?" · Execution disabled":"");
   $("stop").textContent=home.stopped?"Enable workspace":"Stop all";
   $("runs").replaceChildren(...home.runs.map(r=>{
-    const b=button(r.goal.slice(0,62),()=>openRun(r.id),current?.id===r.id?"active":"");
-    b.append(el("small",r.state+" · v"+r.version));return b
+    const b=button(r.goal.length>62?r.goal.slice(0,61).trimEnd()+"…":r.goal,()=>openRun(r.id),current?.id===r.id?"active":"");
+    b.dataset.state=r.state;b.append(el("small",r.state+" · v"+r.version));return b
   }));
-  if(!home.runs.length)$("runs").textContent="No runs yet."
+  $("stop").prepend(icon(home.stopped?"play":"stop"))
 }
 async function openRun(id){current=await call("jobs/"+id);view("detail");await refresh();render();window.scrollTo(0,0)}
 function columns(){
@@ -45,7 +50,7 @@ function columns(){
   }
 }
 $("file").onchange=()=>act(async()=>{
-  source="";const f=$("file").files[0];if(!f)return columns();
+  clearSource();const f=$("file").files[0];if(!f)return columns();
   if(f.size>5242880||!/[.](csv|txt)$/i.test(f.name))throw Error("Choose a CSV or TXT file up to 5 MiB.");
   try{source=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer())}catch{throw Error("Save your file in UTF-8 first.")}
   if(!source.trim()||source.includes("\0")){source="";throw Error("Choose a nonempty UTF-8 text file.")}
@@ -81,7 +86,7 @@ function showEstimate(target,estimate){
   target.replaceChildren(box)
 }
 function editPlan(plan,mode=false){
-  editing=mode;nodes=structuredClone(plan);
+  $("editorTitle").textContent="Edit the plan";editing=mode;nodes=structuredClone(plan);
   view("editor");$("create").hidden=!!mode;$("auto").parentElement.hidden=!!mode;
   $("submit").textContent=mode==="revise"?"Save new version":mode==="branch"?"Create branch":"Create run";
   $("estimate").replaceChildren();drawNodes();$("editor").scrollIntoView({block:"start"})
@@ -117,7 +122,7 @@ on("add",()=>{
   const tool=$("addTool").value, info=catalog.tools[tool];
   nodes.push({tool,role:info[0],instruction:info[3],inputs:info[1].map(type=>nodes.findLastIndex(n=>catalog.tools[n.tool]?.[2]===type)).filter(x=>x>=0)});drawNodes()
 });
-on("preview",async()=>{receipt=null;const x=await call("preview",fields());editPlan(x.plan);showEstimate($("estimate"),x.estimate)});
+on("preview",async()=>{receipt=null;if($("flow").value==="manual")return editPlan([]);const x=await call("preview",fields());editPlan(x.plan);showEstimate($("estimate"),x.estimate)});
 on("planner",async()=>{
   const cfg=fields();
   if(!confirm("Use one model call now for planning? The selected model receives your goal and enabled tool descriptions. Files stay local."))return;
@@ -152,7 +157,7 @@ function drawGraph(x){
     for(const d of x.plan[i].inputs){
       const [a,b]=positions[d],path=document.createElementNS(ns,"path");
       path.setAttribute("d","M"+(a+148)+" "+(b+27)+" C"+(a+177)+" "+(b+27)+" "+(left-29)+" "+(top+27)+" "+left+" "+(top+27)+" l-6 -4 m6 4 l-6 4");
-      path.setAttribute("fill","none");path.setAttribute("stroke","#577d69");path.setAttribute("stroke-width","2");svg.append(path)
+      path.setAttribute("fill","none");path.setAttribute("stroke","#7b92c1");path.setAttribute("stroke-width","2");svg.append(path)
     }
     const node=button((i+1)+" · "+x.plan[i].role,()=>{
       const card=$("graph").children[i];card.scrollIntoView({block:"center"});card.querySelector("button").focus()
@@ -238,18 +243,16 @@ function render(){
     const rating=Number(prompt("Rating from 1 to 5",x.rating||5));if(rating)return change("rate",{rating,note:prompt("Feedback",x.note||"")||""})
   }))
 }
-on("new",()=>{start();$("checks").value="";$("goal").value="";source="";$("file").value="";$("flow").value="auto";columns()});
+on("new",()=>{start();clearSource();$("checks").value="";$("goal").value="";$("name").value="deliverable";$("goal").focus()});
 on("join",async()=>{const token=prompt("Workspace token");if(token){await call("join",{token});location.reload()}});
-on("notify",async()=>{if(!("Notification" in window))throw Error("Notifications unavailable in this browser.");$("notify").textContent=await Notification.requestPermission()});
+on("notify",async()=>{if(!("Notification" in window))throw Error("Notifications unavailable in this browser.");$("notify").replaceChildren(icon("bell"),"Notifications · "+await Notification.requestPermission())});
 on("stop",async()=>{if(home?.stopped){await call("enable",{});return refresh()}if(confirm("Stop all active Studio runs in this browser workspace?")){await call("stop",{});if(current)await openRun(current.id);else await refresh()}});
 on("save",async()=>{const name=prompt("Template name");if(name){const value=editing?{...current.config,plan:nodes}:{...fields(),plan:nodes};delete value.source;delete value.ticket;await call("save",{kind:"template",name,value});await refresh();$("editorTitle").textContent="Saved · "+name}});
 on("remember",()=>{const prefs=home.stored.filter(s=>s.kind==="memory");if(!prefs.length)return inspect("Preferences","Add a preference in Library first.");const k=prompt(prefs.map((x,i)=>(i+1)+". "+x.name).join("\n"));if(prefs[k-1])$("goal").value+="\n"+JSON.parse(prefs[k-1].data)});
 async function library(){
-  current=null;await refresh();view("saved");
+  current=null;await refresh();view("saved");window.scrollTo(0,0);
   $("shelf").replaceChildren();$("gallery").replaceChildren();
-  for(const [flow,label,goal] of [["research","Market research","Compare the latest public evidence about "],["data","Sales report","Summarize sales by region"],["python","Python + tests","Implement a Python function to "],["writing","Travel plan","Draft a travel itinerary for "],["notes","Meeting notes","List actions from these notes"]]){
-    $("gallery").append(button(label,()=>{start();$("flow").value=flow;$("goal").value=goal;columns()}))
-  }
+  $("gallery").append(...starters.map(starter));
   for(const item of home.stored){
     const value=JSON.parse(item.data),line=el("div",null,"row");line.append(el("b",item.name),el("small",item.kind));
     if(item.kind==="template"&&home.role==="admin"){
@@ -259,7 +262,7 @@ async function library(){
         inspect("Webhook · copy the token once","POST "+location.origin+api+"hook\nX-Athena-Request: 1\nAuthorization: Bearer "+r.token+"\nBody: UTF-8 source text. Approval required.")
       }),button("Revoke webhook",()=>call("trigger",{name:item.name,revoke:true})))
     }
-    line.append(button("Open",()=>{if(item.kind==="memory"){$("prefName").value=item.name;$("pref").value=value}else{start();loadFields(value);editPlan(value.plan)}}),
+    line.append(button("Open",()=>{if(item.kind==="memory"){$("prefName").value=item.name;$("pref").value=value}else{start();clearSource();loadFields(value);editPlan(value.plan)}}),
       button("Delete",async()=>{await call("save",{kind:item.kind,name:item.name});await library()}));$("shelf").append(line)
   }
   $("scores").replaceChildren(...home.scores.map(s=>el("p",s.tool+" · "+s.successes+"/"+s.attempts+" completed · "+s.retries+" retried · "+(s.seconds??"—")+"s · rating "+(s.rating??"—"))))
@@ -267,6 +270,7 @@ async function library(){
 on("store",async()=>{await call("save",{kind:"memory",name:$("prefName").value,value:$("pref").value});await library()});
 on("library",library);
 function providerInfo(){$("providerInfo").textContent=catalog.models[$("provider").value]+" · Local requires Ollama. Gemini assumes a free-tier key unless a reservation is configured. Reservations are estimates, not invoices."}
+initInterface();
 act(async()=>{
   catalog=await call("session");$("join").hidden=!catalog.team;
   for(const p of catalog.providers)$("provider").add(new Option(p,p));
@@ -276,7 +280,7 @@ act(async()=>{
     $("addTool").add(new Option(info[0]+" · "+id,id))
   }
   const Voice=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(Voice){$("voice").hidden=false;on("voice",()=>{if(!confirm("Your browser may send speech to its recognition provider. Continue?"))return;const v=new Voice();v.lang=prompt("Language code, e.g. en-IN or hi-IN","en-IN")||"en-IN";v.onresult=e=>{$("goal").value+=e.results[0][0].transcript};v.start()})}
+  if(Voice){$("voice").hidden=false;on("voice",()=>{if(!confirm("Your browser may send speech to its recognition provider. Continue?"))return;const v=new Voice();v.lang=prompt("Language code, e.g. en-IN or hi-IN","en-IN")||"en-IN";v.onresult=e=>{$("goal").value+=e.results[0][0].transcript;syncForm()};v.start()})}
   await refresh()
 });
 setInterval(async()=>{

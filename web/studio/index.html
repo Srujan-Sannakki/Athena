@@ -2,37 +2,58 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Athena Studio</title><link rel="stylesheet" href="studio.css"><script defer src="studio.js"></script>
+<title>Athena Studio</title><link rel="stylesheet" href="studio.css"><script defer src="interface.js"></script><script defer src="studio.js"></script>
 </head>
 <body>
-<header><div class="bar"><b><i>A</i> Athena <span>Studio</span></b><nav><button id="new">New objective</button><button id="library">Library</button><button id="join" hidden>Join workspace</button><button class="danger" id="stop">Stop all</button></nav></div></header>
+<button id="scrim" aria-label="Close navigation" hidden></button>
+<aside id="sidebar">
+  <div class="brand"><svg width="36" height="38" viewBox="0 0 40 42" aria-hidden="true"><path fill="#739eff" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/><path fill="#b9d3ff" d="M20 1 0 38 10 34 24 9Z"/><path fill="#fff" d="m19 23 6 11-10-4Z"/></svg>Athena <span>Studio</span><button id="closeMenu" aria-label="Close sidebar" data-icon="x"></button></div>
+  <nav><button id="new" data-icon="plus">New objective</button><button id="library" data-icon="library">Library</button><button id="join" hidden data-icon="users">Join workspace</button></nav>
+  <div class="recent"><h2>Recent runs</h2><div id="runs"></div></div>
+  <footer><button id="notify" data-icon="bell">Notify on completion</button><button class="danger" id="stop">Stop all</button>
+  <div class="profile"><b>A</b><div>My workspace<small id="role"></small></div></div></footer>
+</aside>
 <main>
-<aside><h2>Workspace</h2><p id="role"></p><button id="notify">Notify on completion</button><div id="runs"></div><p class="quiet">Private to this browser session. Runs expire after 30 days. Download work you want to keep.</p></aside>
+<header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">New objective</strong><span class="online">Local workspace</span><button id="help" aria-label="Studio guide" data-icon="help"></button></header>
 <article>
 <div role="alert" id="error" hidden></div>
 <section id="create">
-<div class="eyebrow">01 &nbsp; / &nbsp; OBJECTIVE</div>
-<h1>What do you need done?</h1>
-<div class="card">
-<label for="goal">Your objective</label>
-<textarea id="goal" maxlength="4000" rows="3" placeholder="Describe the result, audience and any constraints."></textarea>
-<div class="row"><button id="voice" hidden>Dictate</button><button id="sample">Try a guided example</button><button id="remember">Add saved preference</button></div>
-<p id="guide" hidden>1. Preview this sample. 2. Review the tasks and create a run. 3. Approve the plan. 4. Inspect the checks and download the ZIP.</p>
-<div class="grid">
-<label>Starting point<select id="flow"><option value="auto">Suggest from objective</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option></select></label>
+<div class="hero">
+<h1>What would you like<br>to <em>accomplish?</em></h1>
+<p>Describe your goal. Athena will help you plan the work.</p>
+</div>
+<div class="card composer">
+<label for="goal" class="sr">Your objective</label>
+<textarea id="goal" maxlength="4000" rows="3" placeholder="Describe your objective, expected output, and any constraints…"></textarea>
+<div id="attachment" hidden><span data-icon="file" id="filename"></span><button id="removeFile" data-icon="x" aria-label="Remove file"></button></div>
+<div class="toolbar">
+<label class="attach" title="Attach CSV or TXT up to 5 MiB" data-icon="clip">Attach file<input type="file" id="file" accept=".csv,.txt" aria-label="Attach CSV or TXT up to 5 MiB"></label>
+<button id="voice" data-icon="mic" title="Dictate" aria-label="Dictate" hidden></button>
+<button id="remember" data-icon="bookmark" title="Add saved preference" aria-label="Add saved preference"></button>
+<span class="counter" id="count">0 / 4,000</span>
+<button class="primary" id="preview" data-icon="arrow">Preview plan</button>
+</div>
+</div>
+<p id="guide" hidden>Preview the sample, review the five tasks, then create and approve your run. Open the completed files to check the numbers.</p>
+<div class="section-heading"><h2>Run settings</h2><button id="sample" data-icon="play">Try a guided example</button></div>
+<div class="card settings">
+<div class="grid triple">
+<label>Starting point<select id="flow"><option value="auto">Auto-detect</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option></select></label>
 <label>Deliverable name<input id="name" value="deliverable" maxlength="64"></label>
-<label>Attach CSV or TXT · up to 5 MiB<input type="file" id="file" accept=".csv,.txt"></label>
-<label>Plan depth<select id="depth"><option value="fast">Fast · essential steps</option><option value="full">Thorough · editorial review for reports</option></select></label>
+
+<label>Plan depth<select id="depth"><option value="fast">Fast</option><option value="full">Thorough</option></select></label>
 </div>
 <div class="grid" id="columns" hidden><label>Group by<select id="group"></select></label><label>Amount column<select id="amount"></select></label><label>Unit or currency<input id="unit" placeholder="Confirm the unit" maxlength="40"></label></div>
-<details><summary>Model, limits and permissions</summary>
+<details><summary><span data-icon="sliders">Model, limits &amp; permissions</span><small id="modelBadge"></small></summary>
 <div class="grid"><label>Provider<select id="provider"></select></label><label>Call limit<input type="number" id="calls" min="0" max="32" value="4"></label>
 <label>Reserved budget · ₹<input id="money" type="number" min="0" step=".01" value="0"></label>
 <label>Time limit · seconds<input id="seconds" type="number" value="300" min="1" max="7200"></label><label>Agent limit<input id="agents" type="number" min="1" max="16" value="8"></label></div>
 <label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
-<p class="quiet">Preview uses local rules and makes no model calls. For custom work, design the team below. Keep credentials out of objectives.</p>
-<div class="row"><button class="primary" id="preview">Preview plan</button><button id="manual">Build team</button><button id="planner">Ask AI to plan</button></div>
 </div>
+<div class="alternatives"><span>Or start with</span><button id="manual" data-icon="users">Build team</button><button id="planner" data-icon="magic">Ask AI to plan</button></div>
+<div class="section-heading"><h2>Quick start</h2><button id="seeAll" data-icon="arrow">View library</button></div>
+<div id="quick"></div>
+<p class="retention">Runs expire after 30 days. Download any files you want to keep.</p>
 </section>
 <section id="editor" hidden>
 <div class="eyebrow">02 &nbsp; / &nbsp; TEAM DESIGN</div><h2 id="editorTitle">Edit the plan</h2>
@@ -46,9 +67,10 @@
 <div class="eyebrow" id="version"></div><h1 id="title"></h1>
 <div id="status" role="status"></div>
 <div id="controls" class="row"></div>
+<div id="delivery"></div>
 <div id="overview"></div>
 <h2>Team activity</h2><div id="diagram" aria-label="Dependency graph"></div><div id="graph"></div>
-<div id="delivery"></div>
+
 <details open><summary>Event log</summary><ol id="feed"></ol></details>
 <h2>Team notes</h2><div id="comments"></div><div id="feedback" class="row"></div>
 </section>
