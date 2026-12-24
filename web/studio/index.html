@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Athena Studio</title><link rel="stylesheet" href="studio.css"><script defer src="studio.js"></script>
+</head>
+<body>
+<header><div class="bar"><b><i>A</i> Athena <span>Studio</span></b><nav><button id="new">New objective</button><button id="library">Library</button><button id="join" hidden>Join workspace</button><button class="danger" id="stop">Stop all</button></nav></div></header>
+<main>
+<aside><h2>Workspace</h2><p id="role"></p><button id="notify">Notify on completion</button><div id="runs"></div><p class="quiet">Private to this browser session. Runs expire after 30 days. Download work you want to keep.</p></aside>
+<article>
+<div role="alert" id="error" hidden></div>
+<section id="create">
+<div class="eyebrow">01 &nbsp; / &nbsp; OBJECTIVE</div>
+<h1>What do you need done?</h1>
+<div class="card">
+<label for="goal">Your objective</label>
+<textarea id="goal" maxlength="4000" rows="3" placeholder="Describe the result, audience and any constraints."></textarea>
+<div class="row"><button id="voice" hidden>Dictate</button><button id="sample">Try a guided example</button><button id="remember">Add saved preference</button></div>
+<p id="guide" hidden>1. Preview this sample. 2. Review the tasks and create a run. 3. Approve the plan. 4. Inspect the checks and download the ZIP.</p>
+<div class="grid">
+<label>Starting point<select id="flow"><option value="auto">Suggest from objective</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option></select></label>
+<label>Deliverable name<input id="name" value="deliverable" maxlength="64"></label>
+<label>Attach CSV or TXT · up to 5 MiB<input type="file" id="file" accept=".csv,.txt"></label>
+<label>Plan depth<select id="depth"><option value="fast">Fast · essential steps</option><option value="full">Thorough · editorial review for reports</option></select></label>
+</div>
+<div class="grid" id="columns" hidden><label>Group by<select id="group"></select></label><label>Amount column<select id="amount"></select></label><label>Unit or currency<input id="unit" placeholder="Confirm the unit" maxlength="40"></label></div>
+<details><summary>Model, limits and permissions</summary>
+<div class="grid"><label>Provider<select id="provider"></select></label><label>Call limit<input type="number" id="calls" min="0" max="32" value="4"></label>
+<label>Reserved budget · ₹<input id="money" type="number" min="0" step=".01" value="0"></label>
+<label>Time limit · seconds<input id="seconds" type="number" value="300" min="1" max="7200"></label><label>Agent limit<input id="agents" type="number" min="1" max="16" value="8"></label></div>
+<label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
+<p class="quiet">Preview uses local rules and makes no model calls. For custom work, design the team below. Keep credentials out of objectives.</p>
+<div class="row"><button class="primary" id="preview">Preview plan</button><button id="manual">Build team</button><button id="planner">Ask AI to plan</button></div>
+</div>
+</section>
+<section id="editor" hidden>
+<div class="eyebrow">02 &nbsp; / &nbsp; TEAM DESIGN</div><h2 id="editorTitle">Edit the plan</h2>
+<p>Drag tasks into order or use the arrows. Enter upstream task numbers separated by commas. Dependencies must point to earlier tasks. Local tools use fixed checks. Edit their settings on the objective form.</p>
+<div id="nodes"></div><div class="row"><select aria-label="Add tool" id="addTool"></select><button id="add">+ Add task</button><button id="simulate">Check plan</button><button id="save">Save template</button></div>
+<div id="estimate"></div>
+<label class="tick"><input type="checkbox" id="auto">Pre-authorize this local file run only</label>
+<div class="row"><button id="submit" class="primary">Create run</button><button id="closeEdit">Close editor</button></div>
+</section>
+<section id="detail" hidden>
+<div class="eyebrow" id="version"></div><h1 id="title"></h1>
+<div id="status" role="status"></div>
+<div id="controls" class="row"></div>
+<div id="overview"></div>
+<h2>Team activity</h2><div id="diagram" aria-label="Dependency graph"></div><div id="graph"></div>
+<div id="delivery"></div>
+<details open><summary>Event log</summary><ol id="feed"></ol></details>
+<h2>Team notes</h2><div id="comments"></div><div id="feedback" class="row"></div>
+</section>
+<section id="saved" hidden>
+<h1>Workspace library</h1>
+<h2>Starter teams</h2><div id="gallery" class="row"></div>
+<h2>Saved templates and preferences</h2>
+<div id="shelf"></div>
+<label>Preference name<input id="prefName" maxlength="80"></label>
+<label>Preference<textarea id="pref" rows="3" placeholder="Applied only when you choose to add it to an objective."></textarea></label>
+<button id="store">Save preference</button>
+<h2>Tool scorecards</h2><div id="scores"></div>
+</section>
+</article>
+</main>
+<dialog id="inspect"><button id="print">Print or save PDF</button><button id="dismiss">Close</button><h2 id="inspectTitle"></h2><pre id="contents"></pre></dialog>
+</body></html>

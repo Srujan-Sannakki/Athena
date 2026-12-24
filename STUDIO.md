@@ -1,0 +1,115 @@
+# Athena Studio
+
+Start on macOS from the Athena directory with **bash start-studio.sh**. Open
+[Studio](http://127.0.0.1:8010/). For a Gemini free-tier project use
+**bash start-studio.sh --gemini**. For local-only tools use **bash start-studio.sh --offline**.
+Stop the existing server before restarting on the same port. After dependencies are
+installed the local file jobs work without network access. The older dashboard also
+links to Studio at /studio/ when running the PostgreSQL launcher. Use one launcher
+at a time. Studio uses a separate .athena-studio.sqlite3 database. It does not
+migrate or change existing workflow history.
+
+## First runs
+
+- Select **Try a guided example**, **Preview plan**, **Create run**, and **Approve version 1**.
+  Review the files after completion. The sample produces East 5.00 and West 17.00,
+  with one excluded record. The workbook has totals and source records.
+- Upload a UTF-8 TXT file with lines such as “Action: Mira will send the draft on Friday.”
+  or “TODO: Send the draft | Owner: Mira | Due: Friday”. Unmarked text is skipped.
+  An empty action list is blocked. Confirm inferred owners and dates.
+- Choose **Python + tests** with a model configured. The developer writes solution.py,
+  the tester receives the source and writes test_solution.py, and the reviewer checks
+  Python syntax. The files are untested. No generated code runs on the host.
+- **Preview plan** uses local suggestions and template settings. **Ask AI to plan**
+  spends one model request after confirmation and does not accept attached files.
+  Use **Build team** for manual tasks. Assign upstream numbers in the order shown.
+  The API uses zero-based indexes. Configure unit and columns for CSV files.
+  The local data summary is deterministic. Read the tasks before approving.
+- Click a graph node to focus its task. Inspect the stored output and check label.
+  A branch inherits finished checkpoints whose tasks and ancestors did not change.
+  Change the affected step to rerun its dependants. Inspections show intermediate
+  drafts. Downloads include only finished runs, with the status of each file.
+- Templates save objectives and instructions, excluding uploaded file data.
+  Preferences are inserted explicitly. A scheduled run reuses the existing input
+  snapshot. Weekly means seven days, anchored to the selected time. The server
+  must run for execution. Missed intervals coalesce into a single run. Deleting
+  or expiring the source run also removes its schedule.
+
+## Limits and privacy
+
+Run budget values in API requests are integer paise. The operator sets a maximum
+number of calls, elapsed seconds and agents. Each provider call reserves an
+administrator-configured **fixed allowance** in advance, including retries.
+This is an estimate. It cannot cap an external provider invoice. Set conservative
+amounts and enforce billing limits with your provider. Gemini defaults to a
+free-tier assumption. Local assumes zero. OpenAI and Claude are blocked without
+a configured reservation. The time limit includes pauses. Cancellation and
+Stop all invalidate results but cannot recall requests already sent. A crashed
+request can be charged again after its lease expires. Completed checkpoints
+are reused. Keep this service bound to loopback. The bundled legacy server
+has independent access rules and controls. Use standalone Studio for team settings.
+
+| Setting | Meaning |
+|---|---|
+| ATHENA_DISABLED_TOOLS | Comma-separated tool IDs disabled at installation |
+| ATHENA_MAX_PAISE | Upper bound on per-run budget, default 100000 |
+| ATHENA_GEMINI_RESERVE_PAISE, ATHENA_OPENAI_RESERVE_PAISE, ATHENA_CLAUDE_RESERVE_PAISE | Fixed reservation per call |
+| GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY | Server-side provider secrets |
+| ATHENA_KEYCHAIN | On macOS, comma-separated environment variable names to read from the login keychain under service Athena Studio, account equal to the variable name |
+| ATHENA_LOCAL_MODEL | Installed Ollama model on 127.0.0.1 port 11434, default llama3.2 |
+| ATHENA_OPENAI_MODEL, ATHENA_CLAUDE_MODEL | Model identifiers for your accounts |
+| ATHENA_STUDIO_DB | Override the SQLite path |
+
+Run records and files are local plaintext. Protect your disk. The default
+workspace is bound to a browser cookie. Clearing cookies loses access. Stored
+templates, preferences and branches are separate copies. Raw secrets do not
+belong in goals, instructions or filenames. Masking covers common credentials,
+email addresses and long digit strings. It is not a comprehensive PII detector.
+Offline mode disables external models and network tools. Browser dictation may
+use an external speech service. Avoid dictation for private work.
+
+## Team deployment and extensions
+
+For team use configure ATHENA_MEMBERS with a JSON object keyed by the SHA-256
+hex digest of each independently generated 64-character random hex token.
+Each value has workspace, name and role fields. Roles are viewer, operator,
+approver and admin. Generate each token with Python secrets.token_hex(32)
+and distribute privately. Sign in through Join workspace. Keep server secrets
+and membership configuration out of the repository. Team sessions expire in
+24 hours. TLS and access management are required before any non-local deployment.
+Do not expose the legacy app to a network.
+
+Configure ATHENA_READ_TOOLS with JSON produced by studio.sdk.read_tool.
+An extension is a trusted administrator-chosen read-only HTTPS GET endpoint
+or JSON-response MCP endpoint with one string argument. Only use services
+you control and have confirmed are read-only. MCP supports 2025-06-18 HTTP
+JSON responses. Streaming and discovery are not implemented. Credentials
+are looked up by variable name. No arbitrary plugins run in the web process.
+Webhook tokens rotate on replacement and are revoked on template edits.
+Use POST /studio-api/hook with X-Athena-Request set to 1, Authorization
+set to Bearer followed by the token, and UTF-8 file contents in the body.
+A trigger creates a pending run. No automated external action is authorized.
+
+## Python SDK
+
+From the repository root with Studio running, the following uses a new
+private session. A team token can instead be passed to Athena.
+
+```python
+from studio.sdk import Athena
+from pathlib import Path
+
+client = Athena("http://127.0.0.1:8010")
+run = client.create("List actions", flow="notes", provider="Local",
+                    source="TODO: Prepare slides")
+print(run["plan"])
+if input("Approve this plan? [y/N] ").lower() == "y":
+    client.control(run, "approve")
+    result = client.wait(run["id"])
+    if result["state"] == "finished":
+        Path("actions.zip").write_bytes(client.download(run["id"]))
+client.close()
+```
+
+Run the tests with `.venv/bin/python -m unittest discover -s tests`.
+See [coverage](STORIES.md) for story-level status and known gaps.

@@ -1,0 +1,74 @@
+# Athena user story coverage
+
+Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with STUDIO.md and tests/test_studio.py.
+
+| Story | Status | Evidence or gap |
+|---|---|---|
+| US-1.1 Describe a goal in plain language | Implemented | Goal input and UTF-8 CSV/TXT validation, 5 MiB limit |
+| US-1.2 Get asked when something is unclear | Partial | CSV column and unit confirmation. General ambiguity questions remain limited |
+| US-1.3 Know early what Athena can’t do | Partial | Disabled tools rejected. Unsupported intent detection is incomplete |
+| US-2.1 Get a proposed team for my goal | Partial | Model planning and typed team suggestions. Live model planning untested |
+| US-2.2 See the plan as a dependency graph | Implemented | Graph and typed backward-only dependencies |
+| US-2.3 Know the cost and data exposure up front | Partial | Data categories and reservations shown. Estimates are not provider bills |
+| US-3.1 Edit before running | Implemented | Manual task edits, connections and ordering |
+| US-3.2 Approve exactly what I saw | Implemented | Version-locked approval and immutable approved plan |
+| US-3.3 Pause, resume, cancel | Implemented | Pause, resume, cancel and late-result fencing |
+| US-3.4 Approve sensitive actions | Partial | Sensitive outbound tools unavailable. No per-action approval inbox |
+| US-4.1 Parallel work | Implemented | Parallel worker claims gated by prior completion |
+| US-4.2 Agents hand off work to each other | Implemented | Typed outputs scoped to explicit inputs |
+| US-4.3 Agents ask for help or flag problems | Partial | Blocker events and human comments. No agent-led clarification loop |
+| US-5.1 Agents do real work with tools | Partial | Files, APIs and web tools. No generated Python execution sandbox |
+| US-5.2 Least-privilege permissions | Partial | Tool allowlist, task-scoped data, untested code fallback. No sandbox runtime |
+| US-5.3 Connect my own tools | Partial | Opt-in JSON MCP and GET adapters. No streaming or live interoperability test |
+| US-6.1 Every output is checked | Partial | Decimal checks and exact marked quotations. Open-ended outputs stay drafts |
+| US-6.2 One correction, then a human | Partial | One correction for invalid generated output. Downstream verification does not rewrite earlier steps |
+| US-6.3 Never fake a pass | Implemented | Separate verified totals, drafts, source excerpts and untested labels |
+| US-7.1 Watch the team work | Partial | Live graph and event feed. Limited agent messages |
+| US-7.2 Inspect any task | Implemented | Task detail, checkpoints, inputs, failures and attempts |
+| US-7.3 Logs and history | Partial | Ordered event feed. No comprehensive redaction audit |
+| US-8.1 Survive crashes | Implemented | Durable checkpoints, token fencing and lease recovery |
+| US-8.2 Retry temporary failures | Implemented | One retry for temporary failures. Permission errors stop |
+| US-8.3 Reconnect without gaps | Implemented | Complete event history fetched after reconnect |
+| US-9.1 Set a budget | Partial | Call, agent, time and fixed reservation caps. No guaranteed provider invoice cap |
+| US-9.2 Track spending live | Partial | Reservations and reported tokens. No invoice reconciliation |
+| US-10.1 Use different models | Partial | Gemini, OpenAI, Claude and Ollama adapters. Live credentials untested |
+| US-10.2 Right model for the job | Partial | Optional local routing for writing and test generation. No measured quality optimizer |
+| US-11.1 Shared project memory | Partial | Current run dependencies and branches. No automatic project retrieval |
+| US-11.2 Learn across runs | Partial | Editable, removable preferences inserted explicitly. No automatic learning |
+| US-12.1 Download finished work | Implemented | ZIP files with status, checks, usage and reservations |
+| US-12.2 Own and delete my data | Implemented | Browser or team isolation, deletion and 30-day run expiry |
+| US-12.3 Rerun with changes | Implemented | Rerun and branch controls |
+| US-13.1 Build my own team (Manual mode) | Implemented | Drag or keyboard reorder and numbered dependency editor |
+| US-13.2 Save and reuse templates | Implemented | Saved configurations and team templates |
+| US-13.3 Let it run (Autonomous mode) | Partial | Pre-authorized local runs only. External workflows require approval |
+| US-14.1 Dry run | Partial | Zero-call estimates. Fixed ranges rather than learned runtime predictions |
+| US-14.2 Cost-quality choices | Partial | Fast or thorough editorial review for writing and web research only |
+| US-15.1 Trace every claim to its source | Partial | Source record indexes, lines and links. No claim-level coverage guarantee |
+| US-15.2 Ask why | Partial | Tool purpose, dependencies and exposure. No model-authored decision journal |
+| US-15.3 Confidence labels | Implemented | Confidence and checks displayed with outputs |
+| US-16.1 Rerun one step | Implemented | Rerun selected task and dependent steps |
+| US-16.2 Branch a run | Implemented | Branch comparison with bounded text previews |
+| US-16.3 Replay | Implemented | Ordered event replay slider |
+| US-17.1 Rate results | Implemented | Ratings and notes |
+| US-17.2 Agent scorecards | Partial | Tool-level scorecards. No historical per-template cost trends |
+| US-17.3 Evaluation suites | Partial | Output fragment assertions saved with templates. No benchmark comparison runner |
+| US-18.1 Prompt-injection defence | Partial | Constrained tool dispatch and untrusted source instructions. Residual injection risk |
+| US-18.2 Sensitive-data protection | Partial | Pattern-based masking only |
+| US-18.3 Policy rules | Partial | Disabled tools and maximum budgets. No external recipient policy engine |
+| US-18.4 Secrets vault and kill switch | Partial | Keychain adapter and workspace stop. In-flight third-party requests cannot be revoked |
+| US-19.1 Shared workspaces | Partial | Team membership and comments. Self-hosted multi-user deployment untested |
+| US-19.2 Roles | Partial | Role checks tested. No user provisioning service |
+| US-19.3 Hand off to a human | Partial | Assignment and comments. No automatic continuation from a human answer |
+| US-20.1 Scheduled runs | Partial | Weekly or one-off snapshot schedules. No fresh data ingestion on a timer |
+| US-20.2 Event triggers | Partial | Authenticated webhooks. Folder and inbox watchers absent |
+| US-20.3 Notify me where I am | Partial | Browser completion notifications while viewing. No Slack or phone approvals |
+| US-21.1 Template gallery | Partial | Starter gallery. Some domain-specific teams absent |
+| US-21.2 Guided first run | Implemented | Guided sales example |
+| US-21.3 Plain-language plan summary | Implemented | Plain-language plan overview |
+| US-22.1 API and SDK | Partial | REST and Python client. No published package |
+| US-22.2 Custom tool plugins | Partial | Read-only tool registration with one string input. No arbitrary input schemas |
+| US-22.3 Self-hosted and offline mode | Partial | Standalone local mode and Ollama adapter. Live local model untested |
+| US-22.4 Export results anywhere | Partial | Excel, CSV, Markdown, ZIP and print. No PowerPoint, Docs or Notion delivery |
+| US-23.1 Keyboard and screen-reader support | Partial | Labels, focus styles and keyboard alternatives. Full accessibility audit pending |
+| US-23.2 Mobile companion | Partial | Responsive interface. No remote mobile deployment |
+| US-23.3 Voice and multilingual input | Partial | Browser voice recognition and Unicode goals. No end-to-end translation tests |

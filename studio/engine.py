@@ -1,0 +1,385 @@
+"""Single-host durable task queue. Transactions never span an external request."""
+from contextlib import contextmanager
+from hashlib import sha256
+import csv
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+from time import time
+from uuid import uuid4
+import httpx
+from . import models, tools
+
+DB = Path(os.getenv("ATHENA_STUDIO_DB",Path(__file__).resolve().parents[1]/".athena-studio.sqlite3"))
+LIVE = {"ready","running","paused","pending"}
+TERMINAL = {"finished","cancelled","blocked"}
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,owner TEXT,created REAL,expires REAL,state TEXT,version INTEGER,
+ config TEXT,plan TEXT,source TEXT,spent INTEGER,calls INTEGER,deadline REAL,parent TEXT,rating INTEGER,note TEXT);
+CREATE TABLE IF NOT EXISTS tasks(job TEXT REFERENCES jobs ON DELETE CASCADE,idx INTEGER,state TEXT,attempt INTEGER,
+ token TEXT,lease REAL,result TEXT,error TEXT,started REAL,finished REAL,usage TEXT,PRIMARY KEY(job,idx));
+CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,job TEXT REFERENCES jobs ON DELETE CASCADE,
+ at REAL,idx INTEGER,kind TEXT,info TEXT);
+CREATE TABLE IF NOT EXISTS library(owner TEXT,kind TEXT,name TEXT,data TEXT,PRIMARY KEY(owner,kind,name));
+CREATE TABLE IF NOT EXISTS hooks(digest TEXT PRIMARY KEY,owner TEXT,template TEXT);
+CREATE TABLE IF NOT EXISTS planning(id TEXT PRIMARY KEY,owner TEXT,created REAL,rate INTEGER,provider TEXT,goal TEXT);
+CREATE TABLE IF NOT EXISTS comments(job TEXT REFERENCES jobs ON DELETE CASCADE,at REAL,author TEXT,body TEXT,assignee TEXT);
+CREATE TABLE IF NOT EXISTS schedules(owner TEXT,name TEXT,config TEXT,plan TEXT,source TEXT,due REAL,interval INTEGER,auto INTEGER,
+ PRIMARY KEY(owner,name));
+CREATE TABLE IF NOT EXISTS switches(owner TEXT PRIMARY KEY,stopped INTEGER);
+CREATE INDEX IF NOT EXISTS states ON jobs(state,created);
+CREATE INDEX IF NOT EXISTS feed ON events(job,seq);
+"""
+
+
+@contextmanager
+def db():
+    con = sqlite3.connect(DB,timeout=10)
+    con.row_factory = sqlite3.Row
+    try:
+        con.execute("PRAGMA foreign_keys=ON")
+        con.execute("BEGIN IMMEDIATE")
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def init():
+    with db() as c:
+        c.executescript(SCHEMA)
+    DB.chmod(0o600)
+
+
+def event(c,j,kind,i=None,info=""):
+    c.execute("INSERT INTO events(job,at,idx,kind,info) VALUES(?,?,?,?,?)",(j,time(),i,kind,info))
+
+
+def get(c,owner,j):
+    row = c.execute("SELECT * FROM jobs WHERE id=? AND owner=? AND expires>?",(j,owner,time())).fetchone()
+    if not row:
+        raise LookupError("Run unavailable.")
+    return dict(row)
+
+
+def budget(data,key,default,limit):
+    n = data.get(key,default)
+    if type(n)!=int or not 0<=n<=limit:
+        raise ValueError(f"{key} must be between 0 and {limit}.")
+    return n
+
+
+def allowed():
+    enabled = set(tools.TOOLS)-set(os.getenv("ATHENA_DISABLED_TOOLS","").split(","))
+    if os.getenv("ATHENA_OFFLINE")=="1":
+        enabled -= tools.NETWORK
+    return sorted(enabled)
+
+
+def prepare(data):
+    cfg = {}
+    for field,limit in (("goal",4000),("unit",40),("group",200),("amount",200),("name",64)):
+        value = data.get(field,"deliverable" if field=="name" else "")
+        if not isinstance(value,str) or len(value)>limit or "\x00" in value:
+            raise ValueError(f"Invalid {field}. Maximum {limit} characters.")
+        cfg[field] = value.strip()
+    if not cfg["goal"] or not re.fullmatch(r"[\w -]{1,64}",cfg["name"]):
+        raise ValueError("Enter a goal and a file name using letters, numbers, spaces or dashes.")
+    text = data.get("source","")
+    if not isinstance(text,str) or "\x00" in text or len(text.encode())>5*1024*1024:
+        raise ValueError("Use a UTF-8 CSV or TXT file up to 5 MiB.")
+    text = text.removeprefix("\ufeff")
+    provider = data.get("provider","Local" if os.getenv("ATHENA_OFFLINE")=="1" else "Gemini")
+    if provider not in models.MODELS or (os.getenv("ATHENA_OFFLINE")=="1" and provider!="Local"):
+        raise ValueError("Unknown provider.")
+    permits = data.get("allowed",allowed())
+    if not isinstance(permits,list) or not all(isinstance(x,str) for x in permits):
+        raise ValueError("Invalid permissions.")
+    cfg.update(provider=provider,model=models.MODELS[provider],allowed=sorted(set(permits)&set(allowed())),
+               agents=budget(data,"agents",8,16),calls=budget(data,"calls",4,32),
+               seconds=budget(data,"seconds",300,7200),money=budget(data,"money",0,100000),
+               digest=sha256(text.encode()).hexdigest())
+    if cfg["money"]>int(os.getenv("ATHENA_MAX_PAISE","100000")):
+        raise ValueError("Budget exceeds installation policy.")
+    if not cfg["seconds"]:
+        raise ValueError("Provide a positive time limit.")
+    # Owner-configured conservative reservation per request in paise.
+    rate = os.getenv("ATHENA_"+provider.upper()+"_RESERVE_PAISE")
+    cfg["rate"] = 0 if provider=="Local" else int(rate) if rate else (0 if provider=="Gemini" else -1)
+    cfg["economy"] = data.get("economy") is True and provider!="Local"
+    flow = data.get("flow","manual")
+    if flow not in tools.FLOWS:
+        raise ValueError("Unknown workflow.")
+    plan = data.get("plan")
+    if plan is None:
+        plan = tools.build(flow,cfg["goal"],data.get("thorough") is True)
+    checks = data.get("checks",[])
+    if not isinstance(checks,list) or len(checks)>20 or not all(isinstance(x,str) and 1<=len(x)<=200 for x in checks):
+        raise ValueError("Use up to 20 expected output fragments.")
+    cfg["checks"] = checks
+    if data.get("ticket"):
+        cfg["ticket"] = str(data["ticket"])
+    tools.validate(plan,cfg,text)
+    if any(n["tool"] in tools.FILES for n in plan) and any(n["tool"] in tools.NETWORK | tools.AI for n in plan):
+        raise ValueError("Local file tasks cannot be mixed with network or model tasks.")
+    return cfg,plan,text
+
+
+def route(cfg,node):
+    if cfg.get("economy") and node["tool"] in {"write","tests"}:
+        return {**cfg,"provider":"Local","model":models.MODELS["Local"],"rate":0}
+    return cfg
+
+
+def preview(cfg,plan):
+    count = sum(n["tool"] in tools.AI for n in plan)+int("ticket" in cfg)
+    rates = [route(cfg,n)["rate"] for n in plan if n["tool"] in tools.AI]
+    if "ticket" in cfg:
+        rates.append(cfg["rate"])
+    cost = sum(rates) if all(r>=0 for r in rates) else -1
+    issues = []
+    if any(route(cfg,n)["provider"] not in models.available() for n in plan if n["tool"] in tools.AI):
+        issues.append("Model credentials unavailable. Configure provider or choose Local.")
+    if count>cfg["calls"] or cost>cfg["money"] or cost<0:
+        issues.append("Call or money limit insufficient, or provider reservation missing.")
+    tasks = []
+    for n in plan:
+        tool = n["tool"]
+        model = tool in tools.AI
+        exposure = "Local only"
+        if model:
+            target = route(cfg,n)
+            exposure = target["provider"]+" ("+target["model"]+") receives objective, instructions, selected excerpts and connected drafts"
+        elif tool in tools.PLUGINS:
+            exposure = tools.PLUGINS[tool]["url"]+" receives the approved tool argument"
+        elif tool in tools.NETWORK:
+            exposure = {"search":"DuckDuckGo receives query. Result pages are visited.","page":"Public page request",
+                        "github":"GitHub receives repository and file paths","prices":"Yahoo Finance receives ticker and dates"}[tool]
+        reason = (f"Needs outputs from {', '.join(str(d+1) for d in n['inputs'])}. " if n["inputs"] else "No upstream results required. ") + tools.TOOLS[tool][3]
+        tasks.append(dict(reason=reason,output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model),
+                          tokens="~200–95,000" if model else "0",seconds="~1–45" if model else "~1–60" if tool in tools.NETWORK else "~0–5"))
+    return dict(tasks=tasks,calls=count,cost=cost,issues=issues,
+                summary=f"{len(plan)} tasks will produce "+", ".join(sorted({tools.TOOLS[n['tool']][2] for n in plan}))+
+                f". {count} model calls planned before retries. Only approved steps can run.")
+
+
+def create(c,owner,cfg,plan,text,parent=None):
+    j = uuid4().hex
+    fee = calls = 0
+    if "ticket" in cfg:
+        if parent:
+            cfg = dict(cfg)
+            cfg.pop("ticket")
+        else:
+            logged = c.execute("SELECT * FROM planning WHERE id=? AND owner=?",(cfg["ticket"],owner)).fetchone()
+            if not logged or logged["provider"]!=cfg["provider"] or logged["rate"]!=cfg["rate"] or logged["goal"]!=sha256(cfg["goal"].encode()).hexdigest():
+                raise ValueError("Planning receipt changed or expired. Preview a fresh objective.")
+            calls,fee = 1,logged["rate"]
+            c.execute("DELETE FROM planning WHERE id=?",(cfg["ticket"],))
+    c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              (j,owner,time(),time()+30*86400,"pending",1,json.dumps(cfg),json.dumps(plan),text,fee,calls,None,parent,None,None))
+    c.executemany("INSERT INTO tasks(job,idx,state,attempt) VALUES(?,?,'waiting',0)",[(j,i) for i in range(len(plan))])
+    event(c,j,"created")
+    return j
+
+
+def control(c,owner,j,op,data):
+    row = get(c,owner,j)
+    state = row["state"]
+    cfg,plan = map(json.loads,(row["config"],row["plan"]))
+    if op=="delete":
+        c.execute("DELETE FROM schedules WHERE owner=? AND name=?",(owner,j))
+        c.execute("DELETE FROM jobs WHERE id=?",(j,))
+        return None
+    if data.get("version")!=row["version"]:
+        raise ValueError("Stale plan. Refresh before continuing.")
+    if op=="rate" and state=="finished":
+        rating = budget(data,"rating",0,5)
+        if rating<1:
+            raise ValueError("Rate from 1 to 5.")
+        c.execute("UPDATE jobs SET rating=?,note=? WHERE id=?",(rating,str(data.get("note",""))[:500],j))
+    elif op in ("revise","branch"):
+        if op=="revise" and state!="pending":
+            raise ValueError("Branch an approved run to change its plan.")
+        updated,nodes,text = prepare({**cfg,**data.get("changes",{}),"source":row["source"]})
+        if op=="revise" and "ticket" in cfg and any(updated.get(k)!=cfg[k] for k in ("provider","rate","ticket","goal")):
+            raise ValueError("Start a new run to change the planning receipt.")
+        if op=="branch":
+            child = create(c,owner,updated,nodes,text,j)
+            reused = set()
+            if updated==cfg and not data.get("fresh"):
+                for task in c.execute("SELECT * FROM tasks WHERE job=? AND state='done' ORDER BY idx",(j,)).fetchall():
+                    i = task["idx"]
+                    if (i<len(nodes) and nodes[i]==plan[i] and i!=data.get("rerun")
+                            and set(nodes[i]["inputs"])<=reused):
+                        c.execute("UPDATE tasks SET state='done',result=?,finished=? WHERE job=? AND idx=?",
+                                  (task["result"],time(),child,i))
+                        event(c,child,"reused",i)
+                        reused.add(i)
+            return child
+        c.execute("UPDATE jobs SET version=version+1,config=?,plan=? WHERE id=?",(json.dumps(updated),json.dumps(nodes),j))
+        c.execute("DELETE FROM tasks WHERE job=?",(j,))
+        c.executemany("INSERT INTO tasks(job,idx,state,attempt) VALUES(?,?,'waiting',0)",[(j,i) for i in range(len(nodes))])
+    elif op=="approve" and state=="pending":
+        issues = preview(cfg,plan)["issues"]
+        if issues:
+            raise ValueError(issues[0])
+        c.execute("UPDATE jobs SET state='ready',deadline=? WHERE id=?",(time()+cfg["seconds"],j))
+    elif op=="pause" and state in ("running","ready"):
+        c.execute("UPDATE jobs SET state='paused' WHERE id=?",(j,))
+    elif op=="resume" and state=="paused":
+        c.execute("UPDATE jobs SET state='ready' WHERE id=?",(j,))
+    elif op=="cancel" and state in LIVE:
+        stop(c,j,"cancelled","Cancelled by operator")
+    else:
+        raise ValueError("Action unavailable in this state.")
+    event(c,j,op,info=f"v{row['version']}")
+    return j
+
+
+def stop(c,j,state,reason):
+    c.execute("UPDATE jobs SET state=? WHERE id=?",(state,j))
+    c.execute("UPDATE tasks SET state='stopped',token=NULL WHERE job=? AND state IN ('waiting','running')",(j,))
+    event(c,j,state,info=reason)
+
+
+def schedule(c,owner,j,data):
+    row = get(c,owner,j)
+    due = float(data["due"])
+    if not time()<due<time()+366*86400:
+        raise ValueError("Select a future start time in the next year.")
+    recurring = 7*86400 if data.get("weekly") else 0
+    cfg = json.loads(row["config"])
+    cfg.pop("ticket",None)
+    auto = data.get("auto") is True
+    if auto and any(n["tool"] in tools.AI|tools.NETWORK for n in json.loads(row["plan"])):
+        raise ValueError("External tools always require approval.")
+    c.execute("INSERT OR REPLACE INTO schedules VALUES(?,?,?,?,?,?,?,?)",
+              (owner,j,json.dumps(cfg),row["plan"],row["source"],due,recurring,int(auto)))
+    event(c,j,"scheduled")
+
+
+def fire(c,now):
+    for record in c.execute("SELECT * FROM schedules WHERE due<=? AND owner NOT IN (SELECT owner FROM switches WHERE stopped=1)",(now,)).fetchall():
+        cfg,plan = json.loads(record["config"]),json.loads(record["plan"])
+        job = create(c,record["owner"],cfg,plan,record["source"],record["name"])
+        if record["auto"]:
+            control(c,record["owner"],job,"approve",{"version":1})
+        args = record["owner"],record["name"]
+        if record["interval"]:
+            next_due = record["due"]
+            while next_due<=now:
+                next_due += record["interval"]
+            c.execute("UPDATE schedules SET due=? WHERE owner=? AND name=?",(next_due,*args))
+        else:
+            c.execute("DELETE FROM schedules WHERE owner=? AND name=?",args)
+
+
+def claim():
+    with db() as c:
+        now = time()
+        c.execute("DELETE FROM schedules WHERE name IN (SELECT id FROM jobs WHERE expires<=?)",(now,))
+        c.execute("DELETE FROM jobs WHERE expires<=?",(now,))
+        fire(c,now)
+        c.execute("DELETE FROM planning WHERE created<?",(now-86400,))
+        for row in c.execute("""SELECT * FROM jobs WHERE state IN ('ready','running','paused')
+            AND owner NOT IN (SELECT owner FROM switches WHERE stopped=1) ORDER BY created""").fetchall():
+            j = row["id"]
+            if row["deadline"]<=now:
+                stop(c,j,"blocked","Time budget exhausted")
+                continue
+            cfg,plan = json.loads(row["config"]),json.loads(row["plan"])
+            tasks = c.execute("SELECT * FROM tasks WHERE job=? ORDER BY idx",(j,)).fetchall()
+            if all(t["state"]=="done" for t in tasks):
+                expected = json.loads(row["config"]).get("checks",[])
+                if expected:
+                    bodies = [value for t in tasks for value in json.loads(t["result"]).get("files",{}).values()]
+                    missing = [str(i+1) for i,x in enumerate(expected) if not any(x in b for b in bodies)]
+                    if missing:
+                        stop(c,j,"blocked","Failed output checks "+", ".join(missing))
+                        continue
+                    event(c,j,"evaluation",info=f"{len(expected)} expected fragments found")
+                c.execute("UPDATE jobs SET state='finished' WHERE id=?",(j,))
+                event(c,j,"finished")
+                continue
+            if row["state"]=="paused":
+                continue
+            for t in tasks:
+                i = t["idx"]
+                node = plan[i]
+                if t["state"]=="running" and t["lease"]<=now:
+                    event(c,j,"lease expired",i)
+                elif t["state"]!="waiting":
+                    continue
+                if not all(tasks[d]["state"]=="done" for d in node["inputs"]):
+                    continue
+                if t["attempt"]>=2 or (t["attempt"] and node["tool"] in tools.PLUGINS) or node["tool"] not in allowed():
+                    stop(c,j,"blocked","Attempt limit reached or permission revoked")
+                    break
+                cfg = route(cfg,node)
+                is_ai = node["tool"] in tools.AI
+                if is_ai and (row["calls"]>=cfg["calls"] or cfg["rate"]<0 or row["spent"]+cfg["rate"]>cfg["money"]):
+                    stop(c,j,"blocked","Call or money budget exhausted before dispatch")
+                    break
+                token = uuid4().hex
+                c.execute("UPDATE jobs SET state='running',calls=calls+?,spent=spent+? WHERE id=?",
+                          (int(is_ai),cfg["rate"] if is_ai else 0,j))
+                c.execute("""UPDATE tasks SET state='running',attempt=attempt+1,started=?,lease=?,token=?
+                             WHERE job=? AND idx=?""",(now,now+180,token,j,i))
+                event(c,j,"started",i,f"Attempt {t['attempt']+1}")
+                return (j,i,token,node,cfg,row["source"] if node["tool"] in {"validate","verify","summary","extract","citations"} else "",
+                        [json.loads(tasks[d]["result"]) for d in node["inputs"]],t["error"] or "")
+
+
+def work():
+    job = claim()
+    if not job:
+        return False
+    j,i,token,node,cfg,text,parents,previous = job
+    usage = {}
+    def generate(instruction,context,evidence):
+        content,inputs,total = models.complete(cfg,instruction,context,evidence,previous)
+        usage.update(input=inputs,total=total)
+        return content
+    error = None
+    retry = False
+    try:
+        result = tools.perform(node,parents,cfg,text,generate)
+        encoded = json.dumps(result,allow_nan=False)
+        if len(encoded)>32000000:
+            raise PermissionError("Output too large")
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        error,retry = f"Provider HTTP {code}",code in (408,429) or code>=500
+    except (httpx.TransportError,TimeoutError,ConnectionError):
+        error,retry = "Connection interrupted",True
+    except ValueError as exc:
+        error = str(exc)[:150] if node["tool"] not in tools.NETWORK and type(exc)==ValueError else "Invalid provider response"
+        retry = True
+    except PermissionError:
+        error = "Permission denied, output too large or model unavailable"
+    except Exception:
+        error = "Invalid output or unavailable dependency"
+    if node["tool"] in tools.PLUGINS:
+        retry = False
+    with db() as c:
+        t = c.execute("""SELECT t.attempt,j.deadline,j.expires FROM tasks t JOIN jobs j ON t.job=j.id
+                         WHERE job=? AND idx=? AND token=? AND t.state='running'""",(j,i,token)).fetchone()
+        if not t:
+            return True
+        if min(t["deadline"],t["expires"])<=time():
+            stop(c,j,"blocked","Time budget exhausted")
+            return True
+        if error:
+            state = "waiting" if retry and t["attempt"]<2 else "failed"
+            c.execute("UPDATE tasks SET state=?,error=?,token=NULL,finished=? WHERE job=? AND idx=?",(state,error,time(),j,i))
+            event(c,j,"retry" if state=="waiting" else "failed",i,error)
+            if state=="failed":
+                stop(c,j,"blocked","Human review required")
+        else:
+            c.execute("""UPDATE tasks SET state='done',token=NULL,result=?,usage=?,finished=?,error=NULL
+                         WHERE job=? AND idx=?""",(encoded,json.dumps(usage),time(),j,i))
+            event(c,j,"completed",i,result["check"])
+    return True

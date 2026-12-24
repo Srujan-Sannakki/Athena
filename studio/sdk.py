@@ -1,0 +1,47 @@
+"""Small Python client. Keep the client alive to retain a private browser-equivalent session."""
+import time
+import httpx
+
+
+class Athena:
+    def __init__(self, url="http://127.0.0.1:8000", token=None):
+        self.client = httpx.Client(base_url=url.rstrip("/")+"/studio-api/",
+                                   headers={"X-Athena-Request":"1"},timeout=90)
+        self.client.get("session").raise_for_status()
+        if token:
+            self.post("join",token=token)
+
+    def post(self,action,**data):
+        response = self.client.post(action,json=data)
+        response.raise_for_status()
+        return response.json()
+
+    def create(self,goal,**options):
+        return self.post("create",goal=goal,**options)
+
+    def status(self,job):
+        return self.client.get("jobs/"+job).raise_for_status().json()
+
+    def control(self,run,action,**options):
+        return self.post(action,id=run["id"],version=run["version"],**options)
+
+    def wait(self,job,timeout=300):
+        deadline = time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            result = self.status(job)
+            if result["state"] not in ("ready","running"):
+                return result
+            time.sleep(.5)
+        raise TimeoutError("Run still active")
+
+    def download(self,job):
+        return self.client.get("jobs/"+job+"/download").raise_for_status().content
+
+    def close(self):
+        self.client.close()
+
+
+def read_tool(name, url, description, input_field="q", mcp_method=None, credential=None):
+    """Create a registration for the owner's ATHENA_READ_TOOLS JSON mapping."""
+    return {"ext_"+name:dict(url=url,readonly=True,description=description,input=input_field,
+            method=mcp_method,kind="mcp" if mcp_method else "get",credential=credential)}

@@ -23,6 +23,7 @@ from planning import plan_totals, plan_with_model
 from runs import POLICIES
 from monitoring import monitor
 import goals
+from studio import api as studio_api
 from research import repository, steps, DEFAULT
 from web_sources import public_url
 from workflows import MODES, REGISTRY, resolve_mode, run_workflow
@@ -106,15 +107,20 @@ async def watch():
 async def lifespan(app):
     with connect() as db:
         db.execute(SCHEMA)
+    studio_api.e.init()
+    workers = [asyncio.create_task(studio_api.worker()) for _ in range(3)]
     task = asyncio.create_task(watch())
     try:
         yield
     finally:
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(task, *workers, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(studio_api.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
