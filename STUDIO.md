@@ -9,6 +9,26 @@ links to Studio at /studio/ when running the PostgreSQL launcher. Use one launch
 at a time. Studio uses a separate .athena-studio.sqlite3 database. It does not
 migrate or change existing workflow history.
 
+## Account and access
+
+Choose **Create account** on first use. Enter an email and a unique password of
+12 to 256 characters. The email is a local username. Studio sends no email and
+makes no claim about mailbox ownership. There is no Google sign-in. Each account
+has a separate workspace. During registration, leave the import box checked to
+move the old browser workspace into your new account. Register from the original
+browser on the same host before clearing its cookies. A new account elsewhere
+cannot retrieve an anonymous workspace.
+
+Studio stores a salted scrypt password verifier and a digest of each session
+token. Sign out to revoke the current session. Sessions expire after 24 hours.
+For recovery, run `.venv/bin/python -m studio.accounts` in the Athena directory
+on the host with the same database configuration. This resets the password and
+revokes every session for that account. Anyone with access to your local database
+can control it. Keep this app on a trusted computer. Open local registration
+gives each account access to the installed tools and shared provider quotas.
+Use team mode for an operator-managed list of members. Team mode disables
+personal sign-in. The legacy dashboard has its own independent access rules.
+
 ## First runs
 
 - Select **Try a guided example**, **Preview plan**, **Create run**, and **Approve version 1**.
@@ -35,6 +55,25 @@ migrate or change existing workflow history.
   must run for execution. Missed intervals coalesce into a single run. Deleting
   or expiring the source run also removes its schedule.
 
+## Research and review
+
+- Under **Research sources**, enter one public HTTPS link or one ticker and two
+  ISO dates per line. For example, `TCS.NS 2026-01-01 2026-12-24` requests
+  historical closes. Choose **Collect evidence only** for a model-free run.
+  Preview the exact sources before creating the run. A blank source list with
+  evidence-only enabled uses web search. Network access is still required.
+- If the AI planner asks a question, add your answer to the objective and
+  explicitly request a new plan. Each planning attempt uses a model request.
+- Open **Review queue** for pending, blocked, paused and scheduled work.
+  Each external step has its own consent checkbox before approval. The SDK
+  requires the reviewed zero-based external task indexes as the `external`
+  argument of `control(run, "approve", external=[...])`. Consent covers the
+  displayed action and any allowed retry. New versions require fresh approval.
+- Enable notifications to receive status changes while Studio remains open.
+  Keep the tab open. Background browser throttling can delay messages.
+- Library shows historical averages by deliverable name. Previews use a tool’s
+  observed average after three completed timed tasks from the same workspace.
+
 ## Limits and privacy
 
 Run budget values in API requests are integer paise. The operator sets a maximum
@@ -60,8 +99,7 @@ has independent access rules and controls. Use standalone Studio for team settin
 | ATHENA_OPENAI_MODEL, ATHENA_CLAUDE_MODEL | Model identifiers for your accounts |
 | ATHENA_STUDIO_DB | Override the SQLite path |
 
-Run records and files are local plaintext. Protect your disk. The default
-workspace is bound to a browser cookie. Clearing cookies loses access. Stored
+Run records and files are local plaintext. Protect your disk. Sign in again after clearing cookies to reopen an account workspace. Stored
 templates, preferences and branches are separate copies. Raw secrets do not
 belong in goals, instructions or filenames. Masking covers common credentials,
 email addresses and long digit strings. It is not a comprehensive PII detector.
@@ -92,14 +130,14 @@ A trigger creates a pending run. No automated external action is authorized.
 
 ## Python SDK
 
-From the repository root with Studio running, the following uses a new
-private session. A team token can instead be passed to Athena.
+From the repository root with Studio running, the following signs in to your existing account. A team token can instead be passed to Athena.
 
 ```python
 from studio.sdk import Athena
 from pathlib import Path
 
-client = Athena("http://127.0.0.1:8010")
+from getpass import getpass
+client = Athena("http://127.0.0.1:8010", email=input("Email: "), password=getpass())
 run = client.create("List actions", flow="notes", provider="Local",
                     source="TODO: Prepare slides")
 print(run["plan"])

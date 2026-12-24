@@ -2,16 +2,32 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Athena Studio</title><link rel="stylesheet" href="studio.css"><script defer src="interface.js"></script><script defer src="studio.js"></script>
+<title>Athena Studio</title><link rel="stylesheet" href="studio.css"><script defer src="interface.js"></script><script defer src="login.js"></script><script defer src="studio.js"></script>
 </head>
 <body>
+<div id="gate" hidden>
+<div class="login-panel">
+<div class="login-art"><div class="brand"><svg width="36" height="38" viewBox="0 0 40 42" aria-hidden="true"><path fill="#739eff" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/><path fill="#b9d3ff" d="M20 1 0 38 10 34 24 9Z"/><path fill="#fff" d="m19 23 6 11-10-4Z"/></svg>Athena <span>Studio</span></div><h2>From an idea<br>to a finished project.</h2></div>
+<form id="loginForm">
+<div class="eyebrow">ATHENA STUDIO</div>
+<h1 id="loginTitle">Welcome back</h1>
+<p id="loginNote"></p>
+<label>Email address<input id="loginEmail" autocomplete="username" type="email" placeholder="you@example.com" maxlength="254" required></label>
+<label><span id="passwordLabel">Password</span><input id="loginPassword" type="password" autocomplete="current-password" minlength="12" maxlength="256" required></label>
+<label class="tick" id="importRow" hidden><input type="checkbox" id="importRuns" checked>Bring this browser’s previous Studio runs and saved items into my new account</label>
+<p id="authError" role="alert" hidden></p>
+<button class="primary" type="submit" id="authSubmit">Sign in</button>
+<button id="authSwitch" type="button"></button>
+<details id="recover"><summary>Forgot your password?</summary><p>On the computer hosting Studio, open Terminal in the Athena folder and run <code>.venv/bin/python -m studio.accounts</code> to set a new password.</p></details>
+</form></div></div>
+<div id="workspace" hidden>
 <button id="scrim" aria-label="Close navigation" hidden></button>
 <aside id="sidebar">
   <div class="brand"><svg width="36" height="38" viewBox="0 0 40 42" aria-hidden="true"><path fill="#739eff" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/><path fill="#b9d3ff" d="M20 1 0 38 10 34 24 9Z"/><path fill="#fff" d="m19 23 6 11-10-4Z"/></svg>Athena <span>Studio</span><button id="closeMenu" aria-label="Close sidebar" data-icon="x"></button></div>
-  <nav><button id="new" data-icon="plus">New objective</button><button id="library" data-icon="library">Library</button><button id="join" hidden data-icon="users">Join workspace</button></nav>
+  <nav><button id="new" data-icon="plus">New objective</button><button id="inbox" data-icon="inbox">Review queue <span id="waiting">0</span></button><button id="library" data-icon="library">Library</button><button id="join" hidden data-icon="users">Join workspace</button></nav>
   <div class="recent"><h2>Recent runs</h2><div id="runs"></div></div>
-  <footer><button id="notify" data-icon="bell">Notify on completion</button><button class="danger" id="stop">Stop all</button>
-  <div class="profile"><b>A</b><div>My workspace<small id="role"></small></div></div></footer>
+  <footer><button id="notify" data-icon="bell">Enable notifications</button><button class="danger" id="stop">Stop all</button>
+  <button id="logout" data-icon="exit">Sign out</button><div class="profile"><b>A</b><div><span id="accountName">My workspace</span><small id="role"></small></div></div></footer>
 </aside>
 <main>
 <header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">New objective</strong><span class="online">Local workspace</span><button id="help" aria-label="Studio guide" data-icon="help"></button></header>
@@ -34,6 +50,10 @@
 <button class="primary" id="preview" data-icon="arrow">Preview plan</button>
 </div>
 </div>
+<div id="questionCard" class="card" hidden>
+<label><span id="question"></span><textarea rows="2" id="reply" maxlength="1500" placeholder="Type your answer here"></textarea></label>
+<div class="row"><button class="primary" id="appendReply">Add to objective</button><button id="skipReply">Dismiss</button></div>
+<small>One planning call used. Review your updated goal before requesting another call.</small></div>
 <p id="guide" hidden>Preview the sample, review the five tasks, then create and approve your run. Open the completed files to check the numbers.</p>
 <div class="section-heading"><h2>Run settings</h2><button id="sample" data-icon="play">Try a guided example</button></div>
 <div class="card settings">
@@ -44,6 +64,11 @@
 <label>Plan depth<select id="depth"><option value="fast">Fast</option><option value="full">Thorough</option></select></label>
 </div>
 <div class="grid" id="columns" hidden><label>Group by<select id="group"></select></label><label>Amount column<select id="amount"></select></label><label>Unit or currency<input id="unit" placeholder="Confirm the unit" maxlength="40"></label></div>
+<details id="sourceOptions"><summary><span data-icon="library">Research sources</span></summary>
+<label>Public HTTPS links or historical prices · one per line<textarea id="sourceLines" rows="3" placeholder="https://github.com/owner/repo&#10;SYMBOL YYYY-MM-DD YYYY-MM-DD"></textarea></label>
+<label class="tick"><input id="evidenceOnly" type="checkbox">Collect evidence only, without a model call</label>
+<p>Preview plan uses these sources directly. Leave the list empty to search the web. Prices require an exchange ticker and two dates.</p>
+</details>
 <details><summary><span data-icon="sliders">Model, limits &amp; permissions</span><small id="modelBadge"></small></summary>
 <div class="grid"><label>Provider<select id="provider"></select></label><label>Call limit<input type="number" id="calls" min="0" max="32" value="4"></label>
 <label>Reserved budget · ₹<input id="money" type="number" min="0" step=".01" value="0"></label>
@@ -67,12 +92,18 @@
 <div class="eyebrow" id="version"></div><h1 id="title"></h1>
 <div id="status" role="status"></div>
 <div id="controls" class="row"></div>
+<div id="resolution" hidden class="card"></div>
 <div id="delivery"></div>
 <div id="overview"></div>
 <h2>Team activity</h2><div id="diagram" aria-label="Dependency graph"></div><div id="graph"></div>
 
 <details open><summary>Event log</summary><ol id="feed"></ol></details>
 <h2>Team notes</h2><div id="comments"></div><div id="feedback" class="row"></div>
+</section>
+<section id="queue" hidden>
+<div class="eyebrow">WORKSPACE</div><h1>Review queue</h1>
+<p>Check pending approvals, resolve blockers and return to paused work.</p>
+<div id="reviewList"></div><h2>Scheduled runs</h2><div id="upcoming"></div>
 </section>
 <section id="saved" hidden>
 <h1>Workspace library</h1>
@@ -82,9 +113,9 @@
 <label>Preference name<input id="prefName" maxlength="80"></label>
 <label>Preference<textarea id="pref" rows="3" placeholder="Applied only when you choose to add it to an objective."></textarea></label>
 <button id="store">Save preference</button>
-<h2>Tool scorecards</h2><div id="scores"></div>
+<h2>History by deliverable name</h2><div id="trends"></div><h2>Tool scorecards</h2><div id="scores"></div>
 </section>
 </article>
 </main>
 <dialog id="inspect"><button id="print">Print or save PDF</button><button id="dismiss">Close</button><h2 id="inspectTitle"></h2><pre id="contents"></pre></dialog>
-</body></html>
+</div></body></html>

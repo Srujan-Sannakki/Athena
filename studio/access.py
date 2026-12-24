@@ -2,7 +2,7 @@
 import hashlib
 import json
 import os
-import secrets
+from . import accounts
 from fastapi import HTTPException
 
 ROLES = {"viewer":{"comment"},"operator":{"comment","create","preview","plan","pause","resume","cancel","revise","branch","rate","save","assign"},
@@ -14,6 +14,11 @@ def members():
 
 
 def identify(request):
+    if not members():
+        identity = accounts.current(request)
+        if not identity:
+            raise HTTPException(401,"Sign in to Athena Studio.")
+        return identity[0],"admin","Owner"
     key = request.cookies.get("athena_session","")
     if len(key)!=64:
         raise HTTPException(401,"Open Studio first.")
@@ -24,9 +29,7 @@ def identify(request):
         if role not in ROLES:
             raise HTTPException(403,"Unknown role.")
         return "team-"+member["workspace"],role,member["name"]
-    if members():
-        raise HTTPException(401,"Join with a workspace access token.")
-    return key,"admin","Owner"
+    raise HTTPException(401,"Join with a workspace access token.")
 
 
 def join(response,token):

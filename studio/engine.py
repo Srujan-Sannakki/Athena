@@ -16,6 +16,9 @@ DB = Path(os.getenv("ATHENA_STUDIO_DB",Path(__file__).resolve().parents[1]/".ath
 LIVE = {"ready","running","paused","pending"}
 TERMINAL = {"finished","cancelled","blocked"}
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT UNIQUE NOT NULL,salt BLOB,verifier BLOB);
+CREATE TABLE IF NOT EXISTS logins(digest TEXT PRIMARY KEY,owner TEXT REFERENCES accounts(owner) ON DELETE CASCADE,expires REAL);
+CREATE TABLE IF NOT EXISTS attempts(key TEXT,at REAL);
 CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,owner TEXT,created REAL,expires REAL,state TEXT,version INTEGER,
  config TEXT,plan TEXT,source TEXT,spent INTEGER,calls INTEGER,deadline REAL,parent TEXT,rating INTEGER,note TEXT);
 CREATE TABLE IF NOT EXISTS tasks(job TEXT REFERENCES jobs ON DELETE CASCADE,idx INTEGER,state TEXT,attempt INTEGER,
@@ -113,6 +116,8 @@ def prepare(data):
     if flow not in tools.FLOWS:
         raise ValueError("Unknown workflow.")
     plan = data.get("plan")
+    if plan is None and flow=="research" and (data.get("sources") or data.get("evidenceOnly") is True):
+        plan = tools.source_plan(cfg["goal"],data.get("sources",[]),data.get("evidenceOnly") is not True,data.get("thorough") is True)
     if plan is None:
         plan = tools.build(flow,cfg["goal"],data.get("thorough") is True)
     checks = data.get("checks",[])
@@ -158,7 +163,7 @@ def preview(cfg,plan):
             exposure = {"search":"DuckDuckGo receives query. Result pages are visited.","page":"Public page request",
                         "github":"GitHub receives repository and file paths","prices":"Yahoo Finance receives ticker and dates"}[tool]
         reason = (f"Needs outputs from {', '.join(str(d+1) for d in n['inputs'])}. " if n["inputs"] else "No upstream results required. ") + tools.TOOLS[tool][3]
-        tasks.append(dict(reason=reason,output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model),
+        tasks.append(dict(reason=reason,external=tool in tools.NETWORK or (model and route(cfg,n)["provider"]!="Local"),output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model),
                           tokens="~200–95,000" if model else "0",seconds="~1–45" if model else "~1–60" if tool in tools.NETWORK else "~0–5"))
     return dict(tasks=tasks,calls=count,cost=cost,issues=issues,
                 summary=f"{len(plan)} tasks will produce "+", ".join(sorted({tools.TOOLS[n['tool']][2] for n in plan}))+
@@ -223,7 +228,14 @@ def control(c,owner,j,op,data):
         c.execute("DELETE FROM tasks WHERE job=?",(j,))
         c.executemany("INSERT INTO tasks(job,idx,state,attempt) VALUES(?,?,'waiting',0)",[(j,i) for i in range(len(nodes))])
     elif op=="approve" and state=="pending":
-        issues = preview(cfg,plan)["issues"]
+        estimate = preview(cfg,plan)
+        required = [i for i,t in enumerate(estimate["tasks"]) if t["external"]]
+        consent = data.get("external",[])
+        if not isinstance(consent,list) or any(type(i)!=int for i in consent) or sorted(consent)!=required:
+            raise ValueError("Review and authorize each external task for this version.")
+        for i in required:
+            event(c,j,"external task approved",i,f"v{row['version']}")
+        issues = estimate["issues"]
         if issues:
             raise ValueError(issues[0])
         c.execute("UPDATE jobs SET state='ready',deadline=? WHERE id=?",(time()+cfg["seconds"],j))
@@ -356,7 +368,12 @@ def work():
     except (httpx.TransportError,TimeoutError,ConnectionError):
         error,retry = "Connection interrupted",True
     except ValueError as exc:
-        error = str(exc)[:150] if node["tool"] not in tools.NETWORK and type(exc)==ValueError else "Invalid provider response"
+        if node["tool"] in tools.NETWORK:
+            error = {"search":"Search unavailable. Supply a readable public HTTPS page in a new plan.",
+                     "prices":"Price history unavailable. Check exchange ticker, dates and provider access.",
+                     "github":"Repository unavailable. Check its public URL and GitHub limits."}.get(node["tool"],"Source unavailable or unsupported.")
+        else:
+            error = models.mask(str(exc))[:150] if type(exc)==ValueError else "Invalid provider response"
         retry = True
     except PermissionError:
         error = "Permission denied, output too large or model unavailable"

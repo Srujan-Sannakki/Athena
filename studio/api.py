@@ -6,11 +6,12 @@ from io import BytesIO
 import json
 import logging
 import os
+from datetime import date
 import secrets
 from time import time
 from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import APIRouter, Request, Response, HTTPException
-from . import engine as e, models, tools, access, workbook
+from . import engine as e, models, tools, access, workbook, accounts
 
 router = APIRouter(prefix="/studio-api")
 
@@ -25,12 +26,32 @@ def join(response:Response,data:dict):
     return {"ok":True}
 
 
+@router.post("/auth/{action}")
+def authenticate(request:Request,response:Response,action:str,data:dict):
+    if action=="logout":
+        accounts.logout(request,response)
+        return {"ok":True}
+    if action not in ("register","login") or access.members():
+        raise HTTPException(403,"Email login is unavailable in this workspace.")
+    return accounts.authenticate(request,response,action,data)
+
+
 @router.get("/session")
-def session(request:Request,response:Response):
-    if len(request.cookies.get("athena_session",""))!=64:
-        response.set_cookie("athena_session",secrets.token_hex(32),httponly=True,samesite="strict",max_age=31536000)
-    return {"team":bool(access.members()),"tools":{k:v for k,v in tools.TOOLS.items() if k in e.allowed()},"providers":models.available(),
-            "models":models.MODELS,"flows":tools.FLOWS}
+def session(request:Request):
+    team = bool(access.members())
+    identity = None if team else accounts.current(request)
+    signed = bool(identity)
+    if team:
+        try:
+            access.identify(request)
+            signed = True
+        except HTTPException:
+            pass
+    if not signed:
+        return {"team":team,"signed":False,"previous":not team and accounts.has_previous(request)}
+    return {"team":team,"signed":True,"email":identity[1] if identity else "",
+            "tools":{k:v for k,v in tools.TOOLS.items() if k in e.allowed()},"providers":models.available(),
+            "models":models.MODELS,"flows":tools.FLOWS,"localReady":models.local_ready()}
 
 
 def snapshot(c,who,j):
@@ -70,7 +91,12 @@ def home(request:Request):
                 FROM tasks t JOIN jobs j ON t.job=j.id WHERE j.owner=? AND j.expires>? AND t.attempt>0 GROUP BY tool""",(who,time()))]
         schedules = [dict(x) for x in c.execute("SELECT name,due,interval FROM schedules WHERE owner=?",(who,))]
         stopped = bool(c.execute("SELECT 1 FROM switches WHERE owner=? AND stopped=1",(who,)).fetchone())
-    return dict(runs=runs,stored=stored,scores=scores,schedules=schedules,role=access.identify(request)[1],stopped=stopped)
+        trends = [dict(x) for x in c.execute("""SELECT json_extract(config,'$.name') name,
+                count(*) runs,sum(state='finished') finished,round(avg(spent)) cost,
+                round(avg(calls),1) calls,round(avg(rating),1) rating
+                FROM jobs WHERE owner=? AND expires>? AND state IN ('finished','blocked','cancelled')
+                GROUP BY name ORDER BY max(created) DESC""",(who,time()))]
+    return dict(runs=runs,trends=trends,stored=stored,scores=scores,schedules=schedules,role=access.identify(request)[1],stopped=stopped)
 
 
 @router.get("/jobs/{j}")
@@ -189,7 +215,10 @@ def update(who,action,data):
         ticket = secrets.token_hex(16)
         with e.db() as c:
             c.execute("INSERT INTO planning VALUES(?,?,?,?,?,?)",(ticket,who,time(),cfg["rate"],cfg["provider"],hashlib.sha256(cfg["goal"].encode()).hexdigest()))
-        prompt = ("Return ONLY a JSON array of tasks with role, tool, instruction and inputs (zero-based earlier task indexes). "
+        prompt = ("Today is "+date.today().isoformat()+". If a missing detail would change the result, return a JSON object "
+                  "with only a question field asking for that detail. Never request credentials. "
+                  "For a historical market goal use prices with confirmed ticker and ISO dates. Never substitute forecasts. "
+                  "Otherwise return ONLY a JSON array of tasks with role, tool, instruction and inputs (zero-based earlier task indexes). "
                   "Each catalog entry gives role, exact ordered input types, output type and guidance. "
                   "Choose the smallest connected plan. Use synthesize after evidence gathering. For github or page instruction must be the exact user-supplied URL. "
                   "Use write for plain drafting only. For Python use develop, tests and package. Do not invent URLs. "
@@ -199,6 +228,10 @@ def update(who,action,data):
             nodes = json.loads(reply.strip().removeprefix("```json").removesuffix("```"))
         except Exception:
             raise ValueError("Planner unavailable or returned invalid JSON. Check model settings or use manual mode.")
+        if isinstance(nodes,dict) and isinstance(nodes.get("question"),str) and nodes["question"].strip():
+            return {"question":models.mask(nodes["question"])[:500],"calls":1}
+        if not isinstance(nodes,list):
+            raise ValueError("Invalid plan format. Try again or build a team.")
         if isinstance(nodes,list) and any(isinstance(n,dict) and n.get("tool") not in choices for n in nodes):
             raise ValueError("Planner requested a disabled tool.")
         if not nodes:
@@ -211,7 +244,16 @@ def update(who,action,data):
     if action in ("preview","create"):
         cfg,plan,text = e.prepare(data)
         if action=="preview":
-            return dict(config=cfg,plan=plan,estimate=e.preview(cfg,plan))
+            estimate = e.preview(cfg,plan)
+            with e.db() as c:
+                history = {r[0]:r[1] for r in c.execute("""SELECT json_extract(j.plan,'$['||t.idx||'].tool'),
+                    round(avg(t.finished-t.started),2) FROM tasks t JOIN jobs j ON j.id=t.job
+                    WHERE j.owner=? AND j.expires>? AND t.state='done' AND t.started IS NOT NULL
+                    GROUP BY 1 HAVING count(*)>=3""",(who,time()))}
+            for node,item in zip(plan,estimate["tasks"]):
+                if node["tool"] in history:
+                    item["seconds"]=str(history[node["tool"]])+" average"
+            return dict(config=cfg,plan=plan,estimate=estimate)
         with e.db() as c:
             j = e.create(c,who,cfg,plan,text)
             if data.get("auto") is True:

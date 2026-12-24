@@ -1,5 +1,7 @@
 "use strict";
 const paths={
+ inbox:"M3 14l4-10h10l4 10v6H3zM3 14h5l2 3h4l2-3h5",
+ exit:"M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5",
  plus:"M5 12h14M12 5v14",x:"m6 6 12 12M18 6 6 18",menu:"M3 6h18M3 12h18M3 18h18",
  library:"M4 4v16M9 4v16M14 5l5 15",panels:"M3 4h18v16H3zM9 4v16",
  users:"M3 20v-2q0-4 6-4t6 4v2M9 4a4 4 0 1 0 .01 8A4 4 0 0 0 9 4M16 5q6 3 0 6M18 15q4 1 3 5",
@@ -33,6 +35,7 @@ function starter([flow,label,goal]){
  const tile=el("span",null,"tile");tile.append(icon(flow==="writing"?"file":flow));b.prepend(tile);b.append(icon("up"));return b
 }
 function clearSource(){
+ $("sourceLines").value="";$("evidenceOnly").checked=false;$("sourceOptions").open=false;
  source="";$("file").value="";$("flow").value="auto";$("unit").value="";$("guide").hidden=true;columns()
 }
 function syncForm(){

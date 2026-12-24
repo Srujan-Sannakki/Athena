@@ -10,6 +10,7 @@ from zipfile import ZipFile
 from studio import engine as e, tools, models
 from studio.api import update, snapshot
 
+LOGIN = dict(email="local@example.org",password="test account password")
 DATA = dict(goal="Summarize revenue", flow="data", group="Region", amount="amt", unit="INR",
             source="Region,amt\nWest,10\nEast,5\nWest,7\nEast,\n")
 DOC = dict(goal="List actions",flow="notes",source="Meeting\nTODO: Report\nAction: Mira will send it on Friday.")
@@ -27,7 +28,7 @@ class StudioTests(unittest.TestCase):
     def create(self,data=DATA,approve=True):
         x = update("a","create",data)
         if approve:
-            update("a","approve",x)
+            update("a","approve",dict(x,external=[i for i,t in enumerate(x["estimate"]["tasks"]) if t["external"]]))
         return x
 
     def status(self,x):
@@ -127,7 +128,7 @@ class StudioTests(unittest.TestCase):
         from studio.local import app
         with TestClient(app,headers={"x-athena-request":"1"}) as client:
             self.assertEqual(client.get("/").status_code,200)
-            client.get("/studio-api/session")
+            client.post("/studio-api/auth/register",json=LOGIN).raise_for_status()
             for data in (DOC, DATA):
                 r=client.post("/studio-api/create",json=dict(data,auto=True))
                 self.assertEqual(r.status_code,200,r.text)
@@ -152,8 +153,8 @@ class StudioTests(unittest.TestCase):
                             self.assertIn(b"<v>17.00</v>",book.read("xl/worksheets/sheet1.xml"))
                         self.assertIn("East,5.00\r\nWest,17.00",archive.read("deliverable/5/totals.csv").decode())
                         self.assertIn("4,East,,excluded",archive.read("deliverable/5/records.csv").decode())
-                with TestClient(app) as stranger:
-                    stranger.get("/studio-api/session")
+                with TestClient(app,headers={"X-Athena-Request":"1"}) as stranger:
+                    stranger.post("/studio-api/auth/register",json=dict(LOGIN,email=data["flow"]+"@example.org")).raise_for_status()
                     self.assertEqual(stranger.get(url+"/download").status_code,404)
                 client.post("/studio-api/delete",json=saved)
                 self.assertEqual(client.get(url+"/download").status_code,404)
@@ -201,7 +202,7 @@ class StudioTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         from studio.local import app
         with TestClient(app,headers={"X-Athena-Request":"1"}) as c:
-            c.get("/studio-api/session")
+            c.post("/studio-api/auth/register",json=LOGIN).raise_for_status()
             c.post("/studio-api/save",json={"kind":"template","name":"notes","value":dict(DOC)})
             token=c.post("/studio-api/trigger",json={"name":"notes"}).json()["token"]
             headers={"Authorization":"Bearer "+token}
@@ -226,7 +227,9 @@ class StudioTests(unittest.TestCase):
         import httpx
         with patch("studio.sdk.httpx",wraps=httpx) as module:
             module.Client.side_effect=client
-            sdk=Athena()
+            with client(headers={"X-Athena-Request":"1"}) as setup:
+                setup.post("auth/register",json=LOGIN).raise_for_status()
+            sdk=Athena(**LOGIN)
             try:
                 job=sdk.create("List actions",flow="notes",source=DOC["source"],provider="Local")
                 sdk.control(job,"approve")
@@ -256,3 +259,83 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(c.post("/studio-api/join",json={"token":key}).status_code,200)
             self.assertEqual(c.get("/studio-api/home").json()["role"],"viewer")
             self.assertEqual(c.post("/studio-api/create",json=DOC).status_code,403)
+
+    def test_email_sessions(self):
+        from fastapi.testclient import TestClient
+        from studio.local import app
+        from studio import accounts
+        headers={"X-Athena-Request":"1"}
+        with TestClient(app,headers=headers) as c:
+            def auth(action,**changes):
+                return c.post("/studio-api/auth/"+action,json={**LOGIN,**changes})
+            self.assertFalse(c.get("/studio-api/session").json()["signed"])
+            self.assertEqual(c.get("/studio-api/home").status_code,401)
+            self.assertEqual(c.post("/studio-api/create",json=DOC).status_code,401)
+            self.assertEqual(auth("register",password="short").status_code,422)
+            self.assertEqual(auth("register",email="abc").status_code,422)
+            legacy="a"*64
+            c.cookies.set("athena_session",legacy,domain="testserver.local")
+            job=update(accounts.digest(legacy),"create",DOC)
+            self.assertTrue(c.get("/studio-api/session").json()["previous"])
+            auth("register",importPrevious=True).raise_for_status()
+            self.assertEqual(c.get("/studio-api/home").json()["runs"][0]["id"],job["id"])
+            token=c.cookies[accounts.COOKIE]
+            self.assertEqual(auth("register",email=LOGIN["email"].upper()).status_code,409)
+            auth("logout").raise_for_status()
+            c.cookies.set(accounts.COOKIE,token,domain="testserver.local")
+            self.assertEqual(c.get("/studio-api/home").status_code,401)
+            self.assertEqual(auth("login",password="incorrect password").status_code,401)
+            auth("login",email=LOGIN["email"].upper()).raise_for_status()
+            self.assertNotEqual(token,c.cookies[accounts.COOKIE])
+            self.assertEqual(c.get("/studio-api/home").json()["runs"][0]["id"],job["id"])
+            accounts.reset(LOGIN["email"],"changed test password")
+            self.assertEqual(c.get("/studio-api/home").status_code,401)
+            self.assertEqual(auth("login").status_code,401)
+            auth("login",password="changed test password").raise_for_status()
+            with e.db() as db:
+                db.execute("UPDATE logins SET expires=0")
+            self.assertEqual(c.get("/studio-api/home").status_code,401)
+
+    def test_auth_throttle(self):
+        from fastapi.testclient import TestClient
+        from studio.local import app
+        with TestClient(app,headers={"X-Athena-Request":"1"}) as c:
+            with patch("studio.accounts.password_hash",return_value=b"x"):
+                for _ in range(8):
+                    self.assertEqual(c.post("/studio-api/auth/login",json=LOGIN).status_code,401)
+                self.assertEqual(c.post("/studio-api/auth/login",json=LOGIN).status_code,429)
+
+    def test_clarification_and_estimates(self):
+        with patch.object(models,"complete",return_value=('{"question":"Which date range?"}',15,30)):
+            reply=update("a","plan",dict(flow="research",provider="Local",goal="Compare prices"))
+            self.assertEqual(reply["question"],"Which date range?")
+        for _ in range(3):
+            self.finish(self.create(DOC))
+        self.assertIn("average",update("a","preview",DOC)["estimate"]["tasks"][0]["seconds"])
+        self.assertNotIn("average",update("b","preview",DOC)["estimate"]["tasks"][0]["seconds"])
+
+    def test_editor_keeps_source_checks(self):
+        evidence=[dict(quote="An observation",link="https://example.org/")]
+        draft=tools.perform(dict(tool="synthesize",instruction="Summarize"),[dict(evidence=evidence)],{},"",lambda *_:"Draft [1]")
+        with self.assertRaises(ValueError):
+            tools.perform(dict(tool="edit",instruction="Review"),[draft],{},"",lambda *_:"Wrong source [3]")
+
+    def test_each_external_task_requires_approval(self):
+        job=self.create(dict(flow="research",goal="Research public libraries",provider="Local"),False)
+        for choices in ([],[False],[1],[0,0]):
+            with self.assertRaises(ValueError):
+                update("a","approve",dict(job,external=choices))
+        self.assertIsNone(e.claim())
+        approved=update("a","approve",dict(job,external=[0]))
+        self.assertEqual(approved["state"],"ready")
+        self.assertIn("external task approved",[x["kind"] for x in approved["events"]])
+
+    def test_direct_sources(self):
+        cfg=dict(goal="Compare sources",flow="research",provider="Local",
+                 sources=["https://github.com/test/repo","https://example.org/info","ABC 2020-01-01 2020-12-31"])
+        x=update("a","preview",cfg)
+        self.assertEqual([n["tool"] for n in x["plan"]],["github","page","prices","synthesize"])
+        self.assertEqual(x["plan"][-1]["inputs"],[0,1,2])
+        self.assertEqual(update("a","preview",dict(cfg,evidenceOnly=True))["estimate"]["calls"],0)
+        with self.assertRaises(ValueError):
+            e.prepare(dict(cfg,sources=["file:///etc/hosts"]))

@@ -1,6 +1,6 @@
 # Athena
 
-**[Athena Studio](STUDIO.md)** adds a local workforce dashboard, task checkpoints and downloadable deliverables. Start with `bash start-studio.sh` and open http://127.0.0.1:8010/. See [story coverage](STORIES.md). The original workflow service remains available below.
+**[Athena Studio](STUDIO.md)** adds a local workforce dashboard, task checkpoints and downloadable deliverables. Start with `bash start-studio.sh` and open http://127.0.0.1:8010/. Create a local email account there and keep the import option selected to bring over earlier Studio runs. See [story coverage](STORIES.md). The original workflow service remains available below.
 
 Athena is a workflow engine for turning a request into a plan you can review, approve, and run. It gives you a record of the steps taken and the checks behind the result. When a check fails, Athena flags the run for review and withholds the output.
 

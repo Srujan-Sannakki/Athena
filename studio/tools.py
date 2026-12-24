@@ -62,6 +62,35 @@ def build(flow, goal, thorough):
     return nodes
 
 
+def source_plan(goal, sources, summarize, thorough):
+    """Convert user-selected sources to independent, reviewable retrieval tasks."""
+    if not isinstance(sources,list) or len(sources)>12:
+        raise ValueError("Use up to twelve public sources.")
+    nodes = []
+    for value in sources:
+        if not isinstance(value,str) or not value.strip():
+            raise ValueError("Provide one public HTTPS link or price series per line.")
+        value = value.strip()
+        if value.startswith("https://"):
+            public_url(value)
+            try:
+                repository(value)
+                tool = "github"
+            except ValueError:
+                tool = "page"
+        else:
+            parse(value)
+            tool = "prices"
+        nodes.append(dict(tool=tool,role=TOOLS[tool][0],inputs=[],instruction=value))
+    if not nodes:
+        nodes.append(dict(tool="search",role=TOOLS["search"][0],inputs=[],instruction=goal))
+    if summarize:
+        nodes.append(dict(tool="synthesize",role="Analyst",inputs=list(range(len(nodes))),instruction=TOOLS["synthesize"][3]))
+        if thorough:
+            nodes.append(dict(tool="edit",role="Editor",inputs=[len(nodes)-1],instruction=TOOLS["edit"][3]+" Preserve passage citations."))
+    return nodes
+
+
 def validate(plan, config, text):
     if not isinstance(plan, list) or not 1 <= len(plan) <= config["agents"]:
         raise ValueError("Choose at least one task within the agent limit.")
@@ -203,6 +232,9 @@ def perform(node, parents, cfg, text, generate):
         else:
             source = gather({"kind":"web" if tool=="search" else tool,"url":"" if tool=="search" else arg,
                              "goal":arg if tool=="search" else cfg["goal"]})
+        if source.get("warning") and source["evidence"]:
+            first = next(iter(source["evidence"].values()))
+            first["quote"] += " ("+source["warning"]+")"
         return {"evidence":list(source["evidence"].values()),"check":f"{len(source['sources'])} sources read",
                 "files":{"sources.md":"\n\n".join(x["quote"]+"\n\n"+x["link"] for x in source["evidence"].values())},
                 "confidence":"Source excerpts"}
@@ -210,7 +242,8 @@ def perform(node, parents, cfg, text, generate):
         return {"files":{"solution.py":parents[0]["content"],"test_solution.py":parents[1]["content"]},
                 "confidence":"Untested","check":"Syntax parsed. No isolated sandbox configured. Tests were not executed."}
     if tool in AI:
-        evidence = [x for p in parents for x in p.get("evidence",[])[:60]]
+        limit = max(1,60//max(1,len(parents)))
+        evidence = [x for p in parents for x in p.get("evidence",[])[:limit]]
         context = [p["content"] for p in parents if "content" in p]
         output = generate(arg,context,evidence).strip()
         if not output:
@@ -225,11 +258,14 @@ def perform(node, parents, cfg, text, generate):
             if not functions or (tool=="tests" and not any(n.startswith("test") for n in functions)):
                 raise ValueError("Missing required Python function or test case.")
             return {"content":output,"check":"Syntax only · untested"}
+        if tool=="synthesize" and not evidence:
+            raise ValueError("No passages available to support an answer.")
         if evidence:
             ids = sorted(set(map(int,re.findall(r"\[(\d{1,5})\]",output))))
             if not ids or min(ids)<1 or max(ids)>len(evidence):
                 raise ValueError("Citations must use supplied passage numbers.")
+            answer = output
             output += "\n\n## Sources\n"+"\n".join(f"[{i}] {evidence[i-1]['link']} — {evidence[i-1]['quote']}" for i in ids)
-        return {"content":output,"files":{"draft.md":output},"confidence":"Unverified draft",
+        return {"content":answer if evidence else output,"evidence":evidence,"files":{"draft.md":output},"confidence":"Unverified draft",
                 "check":"Source IDs checked. Interpretation unverified." if evidence else "Nonempty text only. Review required."}
     raise ValueError("Unknown tool.")

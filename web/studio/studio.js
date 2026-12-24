@@ -13,23 +13,34 @@ const on=(id,fn)=>$(id).onclick=()=>act(fn);
 function button(label,fn,cls){const b=el("button",label,cls);b.onclick=()=>act(fn);return b}
 async function call(path,data){
   const r=await fetch(api+path,data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-Athena-Request":"1"},body:JSON.stringify(data)});
+  if(r.status===401 && catalog?.signed){location.reload();throw Error("Sign in again.")}
   const x=await r.json();
   if(!r.ok)throw Error(x.detail||"Request failed");
   return x
 }
 function view(id){
   sidebar(false);
-  $("pageTitle").textContent={create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library"}[id];
+  $("pageTitle").textContent={create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue"}[id];
+  $("inbox").classList.toggle("active",id==="queue");
   $("library").classList.toggle("active",id==="saved");
   if(id!=="detail")$("runs").querySelector(".active")?.classList.remove("active");
-  for(const k of ["create","editor","detail","saved"])$(k).hidden=k!==id}
-function start(){receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
+  for(const k of ["create","editor","detail","saved","queue"])$(k).hidden=k!==id}
+function start(){$("questionCard").hidden=true;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
 function money(n){return n<0?"Unconfigured":"₹"+(n/100).toFixed(2)}
 function inspect(title,data){$("inspectTitle").textContent=title;$("contents").textContent=typeof data==="string"?data:JSON.stringify(data,null,2);$("inspect").showModal()}
 on("print",()=>window.print());
 on("dismiss",()=>$("inspect").close());
 async function refresh(){
-  home=await call("home");
+  const updated=await call("home");
+  if(home && "Notification" in window && Notification.permission==="granted" && localStorage.getItem("athenaNotify")==="yes"){
+    const previous=new Map(home.runs.map(r=>[r.id,r.state]));
+    for(const r of updated.runs)if(previous.get(r.id)!==r.state && ["pending","blocked","finished"].includes(r.state)){
+      try{new Notification("Athena · "+r.state,{tag:r.id})}catch{}
+    }
+  }
+  home=updated;
+  drawQueue();
+  $("stop").hidden=home.role!=="admin";
   $("role").textContent=home.role+(home.stopped?" · Execution disabled":"");
   $("stop").textContent=home.stopped?"Enable workspace":"Stop all";
   $("runs").replaceChildren(...home.runs.map(r=>{
@@ -58,7 +69,7 @@ $("file").onchange=()=>act(async()=>{
 });
 $("flow").onchange=columns;
 on("sample",()=>{
-  start();$("file").value="";source="Region,Amount\nWest,10\nEast,5\nWest,7\nEast,\n";
+  start();clearSource();$("file").value="";source="Region,Amount\nWest,10\nEast,5\nWest,7\nEast,\n";
   $("goal").value="Total revenue by region, flag unusual values and prepare an investor summary.";
   $("flow").value="data";$("unit").value="INR";$("name").value="sales";columns();$("guide").hidden=false
 });
@@ -66,6 +77,12 @@ function fields(){
   const cfg={economy:$("economy").checked,checks:$("checks").value.split("\n").filter(Boolean),ticket:receipt,source,allowed:Array.from($("tools").querySelectorAll("input:checked"),x=>x.value),thorough:$("depth").value==="full"};
   for(const k of ["goal","name","flow","provider","unit","amount","group"])cfg[k]=$(k).value.trim();
   for(const k of ["calls","seconds","agents","money"])cfg[k]=Math.round(Number($(k).value)*(k==="money"?100:1));
+  cfg.sources=$("sourceLines").value.split("\n").map(line=>line.trim()).filter(Boolean);
+  cfg.evidenceOnly=$("evidenceOnly").checked;
+  if(cfg.sources.length||cfg.evidenceOnly){
+    if(source||!["research","auto"].includes(cfg.flow))throw Error("Use Auto-detect or Web research without an attached file for research sources.");
+    cfg.flow="research"
+  }
   if(!cfg.goal)throw Error("Describe your objective first.");
   if(cfg.flow==="auto"){
     if(/\b(send|purchase|transfer|deploy|email .+ to)\b/i.test(cfg.goal))throw Error("External actions are disabled. You can draft content for review.");
@@ -82,6 +99,9 @@ function showEstimate(target,estimate){
   const box=el("div",null,"card");
   box.append(el("b",estimate.summary),el("p","Planned reservation "+money(estimate.cost)+" · Estimates assume no retries."));
   estimate.tasks.forEach((task,i)=>box.append(el("small", (i+1)+". "+task.output+" · "+task.exposure+" · "+task.tokens+" tokens · "+task.seconds+" s")));
+  if(!catalog.localReady&&estimate.tasks.some(t=>t.exposure.startsWith("Local ("))){
+    box.append(el("p","Ollama model "+catalog.models.Local+" was unavailable at sign-in. Start the model before approval or use evidence-only research.","danger"))
+  }
   for(const issue of estimate.issues)box.append(el("p",issue,"danger"));
   target.replaceChildren(box)
 }
@@ -125,8 +145,17 @@ on("add",()=>{
 on("preview",async()=>{receipt=null;if($("flow").value==="manual")return editPlan([]);const x=await call("preview",fields());editPlan(x.plan);showEstimate($("estimate"),x.estimate)});
 on("planner",async()=>{
   const cfg=fields();
+  if(cfg.provider==="Local"&&!catalog.localReady){
+    catalog=await call("session");
+    if(!catalog.localReady)throw Error("Local planning requires Ollama with "+catalog.models.Local+". Start it or restart Studio with --gemini. Preview plan still works without a model.")
+  }
+  if(cfg.sources.length||cfg.evidenceOnly)throw Error("Choose Preview plan to use the sources you selected.");
   if(!confirm("Use one model call now for planning? The selected model receives your goal and enabled tool descriptions. Files stay local."))return;
-  const x=await call("plan",cfg);receipt=x.config.ticket;editPlan(x.plan);showEstimate($("estimate"),x.estimate)
+  const x=await call("plan",cfg);
+  if(x.question){
+    start();$("question").textContent=x.question;$("questionCard").hidden=false;$("reply").value="";$("reply").focus();return
+  }
+  $("questionCard").hidden=true;receipt=x.config.ticket;editPlan(x.plan);showEstimate($("estimate"),x.estimate)
 });
 on("simulate",async()=>{
   const x=await call("preview",editing?{...current.config,plan:nodes,from:current.id}:{...fields(),plan:nodes});showEstimate($("estimate"),x.estimate)
@@ -174,7 +203,21 @@ function render(){
   $("status").textContent=done+"/"+x.tasks.length+" tasks complete · "+x.calls+"/"+c.calls+" calls · "+money(x.spent)+" reserved of "+money(c.money)+" · "+c.seconds+"s limit";
   const bar=el("progress");bar.max=x.tasks.length;bar.value=done;bar.setAttribute("aria-label","Completed tasks");$("status").append(bar);
   const buttons=$("controls");buttons.replaceChildren();
-  if(pending)buttons.append(button("Approve version "+x.version,()=>change("approve"),"primary"),button("Edit plan",()=>editPlan(x.plan,"revise")));
+  if(pending){
+    const consent=[];
+    const approve=button("Approve version "+x.version,()=>change("approve",{external:consent.map(item=>item.index)}),"primary");
+    const permissions=el("div",null,"card consent");
+    permissions.append(el("b","Review external requests"));
+    x.estimate.tasks.forEach((item,index)=>{
+      if(!item.external)return;
+      const label=el("label",null,"tick"),check=el("input");
+      check.type="checkbox";check.onchange=()=>{approve.disabled=consent.some(c=>!c.check.checked)};
+      label.append(check,el("span","Task "+(index+1)+" · "+item.exposure));
+      permissions.append(label,el("small",x.plan[index].instruction));consent.push({check,index})
+    });
+    if(consent.length){approve.disabled=true;buttons.append(permissions)}
+    buttons.append(approve,button("Edit plan",()=>editPlan(x.plan,"revise")))
+  }
   if(["ready","running"].includes(x.state))buttons.append(button("Pause",()=>change("pause")));
   if(x.state==="paused")buttons.append(button("Resume",()=>change("resume")));
   if(["pending","running","ready","paused"].includes(x.state))buttons.append(button("Cancel",()=>change("cancel"),"danger"));
@@ -207,6 +250,13 @@ function render(){
     inspect("Compare · first 6,000 characters per file","");
     const pair=el("div",null,"grid");pair.append(...data);$("contents").append(pair)
   }));
+  const resolution=$("resolution");resolution.hidden=x.state!=="blocked";
+  if(!resolution.hidden){
+    const failed=x.tasks.find(t=>t.state==="failed");
+    const reason=failed?.error||x.events.at(-1)?.info||"Review this run.";
+    resolution.replaceChildren(el("b","Your input is needed"),el("p",reason),el("small","Edit the affected steps and create a branch for approval. The original run stays unchanged."),
+      button("Resolve in editor",()=>editPlan(x.plan,"branch")))
+  }
   const delivery=$("delivery");delivery.replaceChildren();
   if(finished){
     delivery.append(el("h2","Deliverables"));
@@ -244,8 +294,34 @@ function render(){
   }))
 }
 on("new",()=>{start();clearSource();$("checks").value="";$("goal").value="";$("name").value="deliverable";$("goal").focus()});
-on("join",async()=>{const token=prompt("Workspace token");if(token){await call("join",{token});location.reload()}});
-on("notify",async()=>{if(!("Notification" in window))throw Error("Notifications unavailable in this browser.");$("notify").replaceChildren(icon("bell"),"Notifications · "+await Notification.requestPermission())});
+on("join",async()=>{const token=prompt("Workspace token");if(token){await call("join",{token});changeAccount()}});
+function notifyLabel(){
+  $("notify").replaceChildren(icon("bell"),localStorage.getItem("athenaNotify")==="yes"?"Mute notifications":"Enable notifications")
+}
+on("notify",async()=>{
+  if(!("Notification" in window))throw Error("Notifications unavailable in this browser.");
+  const enable=localStorage.getItem("athenaNotify")!=="yes";
+  if(enable && await Notification.requestPermission()!=="granted")throw Error("Allow notifications in your browser settings.");
+  localStorage.setItem("athenaNotify",enable?"yes":"no");notifyLabel()
+});
+function drawQueue(){
+  const runs=home.runs.filter(r=>["pending","blocked","paused"].includes(r.state));
+  $("waiting").textContent=runs.length;
+  if($("queue").hidden)return;
+  const list=$("reviewList");
+  list.replaceChildren(...runs.map(r=>button((r.state==="pending"?"Awaiting approval":r.state==="blocked"?"Needs input":"Paused")+" · v"+r.version+" — "+r.goal,()=>openRun(r.id))));
+  if(!runs.length)list.append(el("p","You’re all caught up."));
+  $("upcoming").replaceChildren(...home.schedules.map(s=>button(new Date(s.due*1000).toLocaleString()+(s.interval?" · Weekly":" · Once")+" — "+(home.runs.find(r=>r.id===s.name)?.goal||"Source run"),()=>openRun(s.name))));
+  if(!home.schedules.length)$("upcoming").append(el("p","No scheduled runs."));
+}
+on("inbox",async()=>{current=null;view("queue");window.scrollTo(0,0);await refresh()});
+on("appendReply",()=>{
+  if(!$("reply").value.trim())throw Error("Enter an answer first.");
+  const text=$("goal").value+"\n"+$("question").textContent+"\n"+$("reply").value.trim();
+  if(text.length>4000)throw Error("Shorten the objective or your answer.");
+  $("goal").value=text;$("questionCard").hidden=true;$("goal").focus()
+});
+on("skipReply",()=>{$("questionCard").hidden=true});
 on("stop",async()=>{if(home?.stopped){await call("enable",{});return refresh()}if(confirm("Stop all active Studio runs in this browser workspace?")){await call("stop",{});if(current)await openRun(current.id);else await refresh()}});
 on("save",async()=>{const name=prompt("Template name");if(name){const value=editing?{...current.config,plan:nodes}:{...fields(),plan:nodes};delete value.source;delete value.ticket;await call("save",{kind:"template",name,value});await refresh();$("editorTitle").textContent="Saved · "+name}});
 on("remember",()=>{const prefs=home.stored.filter(s=>s.kind==="memory");if(!prefs.length)return inspect("Preferences","Add a preference in Library first.");const k=prompt(prefs.map((x,i)=>(i+1)+". "+x.name).join("\n"));if(prefs[k-1])$("goal").value+="\n"+JSON.parse(prefs[k-1].data)});
@@ -265,6 +341,7 @@ async function library(){
     line.append(button("Open",()=>{if(item.kind==="memory"){$("prefName").value=item.name;$("pref").value=value}else{start();clearSource();loadFields(value);editPlan(value.plan)}}),
       button("Delete",async()=>{await call("save",{kind:item.kind,name:item.name});await library()}));$("shelf").append(line)
   }
+  $("trends").replaceChildren(...home.trends.map(t=>el("p",t.name+" · "+t.finished+"/"+t.runs+" finished · average "+money(t.cost)+" reserved · "+t.calls+" calls · rating "+(t.rating??"—"))));
   $("scores").replaceChildren(...home.scores.map(s=>el("p",s.tool+" · "+s.successes+"/"+s.attempts+" completed · "+s.retries+" retried · "+(s.seconds??"—")+"s · rating "+(s.rating??"—"))))
 }
 on("store",async()=>{await call("save",{kind:"memory",name:$("prefName").value,value:$("pref").value});await library()});
@@ -272,7 +349,18 @@ on("library",library);
 function providerInfo(){$("providerInfo").textContent=catalog.models[$("provider").value]+" · Local requires Ollama. Gemini assumes a free-tier key unless a reservation is configured. Reservations are estimates, not invoices."}
 initInterface();
 act(async()=>{
-  catalog=await call("session");$("join").hidden=!catalog.team;
+  try{catalog=await call("session")}catch{
+    $("gate").hidden=false;$("loginForm").textContent="Studio is unavailable. Restart the server and reload this page.";return
+  }
+  if(!catalog.signed){
+    $("recover").hidden=catalog.team;
+    return loginScreen(catalog)
+  }
+  $("workspace").hidden=false;notifyLabel();
+  $("accountName").textContent=catalog.email||"Team workspace";
+  document.querySelector(".profile b").textContent=catalog.email?.[0].toUpperCase()||"A";
+  on("logout",async()=>{await call("auth/logout",{});changeAccount()});
+  $("join").hidden=!catalog.team;
   for(const p of catalog.providers)$("provider").add(new Option(p,p));
   $("provider").onchange=providerInfo;providerInfo();
   for(const [id,info] of Object.entries(catalog.tools)){
@@ -287,7 +375,12 @@ setInterval(async()=>{
   if(busy||!current||$("detail").hidden||!["running","ready","paused"].includes(current.state))return;
   const before=current;
   try{const fresh=await call("jobs/"+before.id);if(current===before&&!busy&&!$("detail").hidden){if(JSON.stringify(fresh)!==JSON.stringify(before)){current=fresh;render()}if(!["running","paused","ready"].includes(current.state)){
-      if("Notification" in window&&Notification.permission==="granted")new Notification("Athena · "+current.state);
+
       await refresh()
     }}}catch{error("Connection interrupted. Reconnecting…")}
 },1000)
+
+setInterval(async()=>{
+  if(!catalog?.signed||busy||!home)return;
+  try{await refresh()}catch{error("Workspace unavailable. Check the server connection.")}
+},15000);

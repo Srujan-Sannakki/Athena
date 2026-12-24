@@ -30,6 +30,17 @@ def available():
     return [k for k in MODELS if k=="Local" or os.getenv(KEYS[k]) or KEYS[k] in os.getenv("ATHENA_KEYCHAIN","").split(",")]
 
 
+def local_ready():
+    """Probe the configured loopback model without generating any text."""
+    try:
+        response = httpx.get("http://127.0.0.1:11434/api/tags",timeout=1,trust_env=False)
+        response.raise_for_status()
+        return any(entry.get("name") in (MODELS["Local"],MODELS["Local"]+":latest")
+                   for entry in response.json()["models"])
+    except (httpx.HTTPError,ValueError,KeyError,TypeError,AttributeError):
+        return False
+
+
 def mask(text):
     text = re.sub(r"(?i)\b(password|passwd|api[_ -]?key|secret|token|authorization)\s*[:=]\s*[^\n,;]+",r"\1=[masked]",text)
     text = re.sub(r"(?i)\b(?:sk-|AIza|ghp_|github_pat_|Bearer +)[\w.-]{8,}", "[masked]", text)

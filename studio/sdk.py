@@ -1,15 +1,22 @@
 """Small Python client. Keep the client alive to retain a private browser-equivalent session."""
 import time
+from urllib.parse import urlsplit
 import httpx
 
 
 class Athena:
-    def __init__(self, url="http://127.0.0.1:8000", token=None):
+    def __init__(self, url="http://127.0.0.1:8010", token=None, *, email=None, password=None):
         self.client = httpx.Client(base_url=url.rstrip("/")+"/studio-api/",
+                                   trust_env=urlsplit(url).hostname not in ("127.0.0.1","localhost","::1"),
                                    headers={"X-Athena-Request":"1"},timeout=90)
-        self.client.get("session").raise_for_status()
+
         if token:
             self.post("join",token=token)
+        elif email and password:
+            self.post("auth/login",email=email,password=password)
+        else:
+            self.client.close()
+            raise ValueError("Provide email and password or a team token.")
 
     def post(self,action,**data):
         response = self.client.post(action,json=data)
@@ -38,7 +45,10 @@ class Athena:
         return self.client.get("jobs/"+job+"/download").raise_for_status().content
 
     def close(self):
-        self.client.close()
+        try:
+            self.post("auth/logout")
+        finally:
+            self.client.close()
 
 
 def read_tool(name, url, description, input_field="q", mcp_method=None, credential=None):
