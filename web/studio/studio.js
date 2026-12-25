@@ -414,7 +414,7 @@ function providerInfo(){$("providerInfo").textContent=catalog.models[$("provider
 initInterface();initCommand();
 act(async()=>{
   try{catalog=await call("session")}catch{
-    $("gate").hidden=false;$("loginForm").textContent="Studio is unavailable. Restart the server and reload this page.";return
+    loginScreen({},true);return
   }
   if(!catalog.signed){
     $("recover").hidden=catalog.team;

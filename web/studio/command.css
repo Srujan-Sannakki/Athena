@@ -72,7 +72,7 @@ header button:hover {color:var(--accent);background:var(--soft)}
 article {width:calc(100% - 64px);max-width:1500px;padding:30px 0 60px}
 main:has(#create:not([hidden])):before {display:none}
 h1,#detail h1,#saved h1 {font:520 clamp(30px,3.4vw,46px)/1.12 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-1.8px;color:var(--ink)}
-.page-intro h1,.hero h1,#saved h1,#queue h1,#loginForm h1 {
+.page-intro h1,.hero h1,#saved h1,#queue h1 {
   background:linear-gradient(105deg,var(--title-start) 5%,var(--title-end) 100%);
   background-clip:text;-webkit-background-clip:text;color:transparent;
   width:fit-content;
@@ -127,22 +127,6 @@ progress::-webkit-progress-value {background:var(--accent-strong);border-radius:
 #graph {gap:14px}.task {border-left:3px solid var(--line)}.task.done{border-left-color:var(--success)}.task.running{border-left-color:var(--accent)}.task.failed{border-left-color:var(--failure)}
 #contents {background:var(--field);color:var(--ink)}pre {color:var(--quiet)}
 dialog::backdrop {background:#0c0317c2}
-#gate {background:radial-gradient(ellipse at 18% 22%,var(--accent-soft),transparent 64%),var(--page-fill)}
-.login-panel {background:var(--panel-fill);border:1px solid var(--line);box-shadow:0 24px 70px #08030f66}
-.login-art {position:relative;isolation:isolate;overflow:hidden;background:
-  radial-gradient(ellipse at 80% 30%,#68389c65,transparent 65%),
-  linear-gradient(155deg,#13071d,#301249 62%,#170923)}
-.login-art:before {content:"";position:absolute;inset:0;z-index:-1;
-  background:url(horizon.svg) 89% 47%/auto 77% no-repeat;
-  filter:hue-rotate(46deg) saturate(.78) brightness(.74);
-  opacity:.83;mask-image:linear-gradient(black 0 60%,transparent 96%);pointer-events:none}
-.login-art:after {content:"";position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(0deg,#180a28 5%,transparent 50%);pointer-events:none}
-.login-art .brand,.login-art .brand span {color:#f0defd}
-.login-art .brand svg path:first-child{fill:#b57bef}.login-art .brand svg path:nth-child(2){fill:#dfbdff}
-.login-art h2 {font:450 clamp(30px,3.3vw,44px)/1.12 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-1.6px;color:#f2e3ff}
-#authSwitch {color:var(--accent)}
-#authError {color:var(--failure)}
 /* Workspace overview */
 .page-intro {display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:25px}
 .page-intro p {color:var(--muted);margin:8px 0 0;font-size:14px}
@@ -287,12 +271,6 @@ dialog::backdrop {background:#0c0317c2}
  #quick button,#gallery button {min-height:90px}
  #directoryGrid {grid-template-columns:1fr}
  #toolCount {font-size:11px;text-align:right}
-}
-@media(max-width:790px) {
- .login-art {height:148px;padding:0 18px}
- .login-art:before {background-position:right 44%;background-size:max(100%,470px) auto;opacity:.5}
- .login-art:after {background:linear-gradient(90deg,#180b28,transparent 90%)}
- .login-art h2{display:none}
 }
 @media(prefers-reduced-motion:reduce) {.vertex.running{animation:none}.metric-card:hover{transform:none}}
 @media print {dialog[open],#contents {background:#fff;color:#111}pre{color:#111}}
