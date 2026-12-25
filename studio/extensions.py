@@ -20,6 +20,10 @@ TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
 NAME = r"[a-zA-Z_][\w-]{0,63}"
 
 
+class SettingsChanged(PermissionError):
+    """An approved integration no longer matches its configuration."""
+
+
 def check_url(value):
     url = urlsplit(value)
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
@@ -151,7 +155,7 @@ def fingerprint(spec):
 def invoke(name, value, approved=None):
     s = registry()[name]
     if approved is not None and fingerprint(s) != approved:
-        raise PermissionError("Integration settings changed after approval. Create a new plan.")
+        raise SettingsChanged("Integration settings changed after approval. Create a new plan.")
     args = arguments(s, value)
     with _client(s) as client:
         if s["kind"] in ("get", "post"):

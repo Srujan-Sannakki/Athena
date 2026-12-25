@@ -310,7 +310,7 @@ def perform(node, parents, cfg, text, generate):
     if tool in PLUGINS:
         approved = cfg.get("integrationRoutes", {}).get(tool)
         if not approved or approved != extensions.fingerprint(PLUGINS[tool]):
-            raise PermissionError("Integration settings changed or were not locked. Create a new plan.")
+            raise extensions.SettingsChanged("Integration settings changed or were not locked. Create a new plan.")
         content = extensions.invoke(tool,arg,approved)
         if not content.strip():
             raise ValueError("Empty integration response.")

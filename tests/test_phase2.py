@@ -248,6 +248,43 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(client.post("/studio-api/extract", json={**payload, "content": "!!!"}).status_code, 422)
             self.assertEqual(client.get("/studio-api/home").json()["runs"], [])
 
+    def test_settings_change_preserves_actionable_task_error(self):
+        from studio.api import snapshot
+
+        name = "ext_q"
+        original = IntegrationTests.SPEC
+        changed = {**original, "url": "https://other.example/x"}
+        plan = [{"role": "Researcher", "tool": name, "inputs": [],
+                 "instruction": '{"city":"Pune"}'}]
+        for reload_catalog, message in (
+            (False, "Integration settings changed after approval. Create a new plan."),
+            (True, "Integration settings changed or were not locked. Create a new plan."),
+        ):
+            with self.subTest(reload_catalog=reload_catalog), \
+                 patch.dict(tools.PLUGINS, {name: original}), \
+                 patch.dict(tools.TOOLS, {name: (name, [], "evidence", "Read weather.")}), \
+                 patch.object(tools, "NETWORK", tools.NETWORK | {name}):
+                cfg, nodes, source = e.prepare(dict(goal="Weather", flow="manual",
+                                                   provider="Local", plan=plan))
+                with e.db() as c:
+                    job = e.create(c, "a", cfg, nodes, source)
+                    e.control(c, "a", job, "approve", {"version": 1, "external": [0]})
+                if reload_catalog:
+                    tools.PLUGINS[name] = changed
+                with patch.object(extensions, "registry", return_value={name: changed}), \
+                     patch.object(extensions, "_client") as client:
+                    self.assertTrue(e.work())
+                    self.assertFalse(e.work())
+                    client.assert_not_called()
+                with e.db() as c:
+                    saved = snapshot(c, "a", job)
+                self.assertEqual(saved["state"], "blocked")
+                self.assertEqual(saved["tasks"][0]["state"], "failed")
+                self.assertEqual(saved["tasks"][0]["attempt"], 1)
+                self.assertEqual(saved["tasks"][0]["error"], message)
+                self.assertTrue(any(event["kind"] == "failed" and event["info"] == message
+                                    for event in saved["events"]))
+
     def test_document_questions_stay_local(self):
         def reply(cfg, instruction, context, evidence, correction):
             self.assertEqual(cfg["provider"], "Local")
@@ -356,7 +393,7 @@ class HardeningTests(unittest.TestCase):
         changed = {**spec, "url": "https://other.example/x"}
         with patch.object(extensions, "registry", return_value={"ext_q": changed}), \
              patch.object(extensions, "_client") as client:
-            with self.assertRaisesRegex(PermissionError, "changed after approval"):
+            with self.assertRaisesRegex(extensions.SettingsChanged, "changed after approval"):
                 extensions.invoke("ext_q", '{"city":"Pune"}', extensions.fingerprint(spec))
             client.assert_not_called()
 

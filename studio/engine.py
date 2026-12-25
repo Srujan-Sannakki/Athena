@@ -468,6 +468,8 @@ def work():
         else:
             error = models.mask(str(exc))[:150] if type(exc)==ValueError else "Invalid provider response"
         retry = True
+    except tools.extensions.SettingsChanged as exc:
+        error = str(exc)
     except PermissionError:
         error = "Permission denied, output too large or model unavailable"
     except Exception:
