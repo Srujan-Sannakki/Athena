@@ -463,7 +463,7 @@ class StudioTests(unittest.TestCase):
 # Exercise the same API and worker contract on both engines in CI.
 import os
 if os.getenv("ATHENA_TEST_DATABASE_URL"):
-    from test_storage import isolated_postgres
+    from tests.test_storage import isolated_postgres
 
     class PostgresStudioTests(StudioTests):
         def setUp(self):

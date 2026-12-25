@@ -13,4 +13,4 @@ export ATHENA_STUDIO_DB="$temp/studio.sqlite3"
 for file in start-*.sh scripts/*.sh; do bash -n "$file"; done
 for file in web/*.js web/studio/*.js; do node --check "$file"; done
 "$python" scripts/check_docs.py
-"$python" -m unittest discover -s tests -v
+"$python" -m unittest discover -s tests -t . -v

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepared the project for public release: MIT license, privacy-preserving commit attribution, neutral documentation, and restored PostgreSQL test discovery.
+
 - Phase 1 orchestration: dynamic default goal planning, persistent clarification and planning receipts, per-agent model selection, typed integration and handoff events, and AI-proposed recovery with compatible checkpoint reuse, cumulative reservations and fresh approval. Added regression coverage for clarification, unsupported goals, recovery and file privacy.
 
 - Restyled Studio with a near-black plum palette, lavender gradients, violet surfaces and blue primary actions, plus a coordinated light theme.

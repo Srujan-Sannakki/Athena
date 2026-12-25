@@ -402,3 +402,7 @@ The example creates a pending plan; it does not approve or execute it. See the [
   <a href="SECURITY.md"><b>Security</b></a> ·
   <a href="CONTRIBUTING.md"><b>Contribute</b></a>
 </p>
+
+## License
+
+Athena is released under the [MIT License](LICENSE).
