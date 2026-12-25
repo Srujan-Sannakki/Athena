@@ -5,8 +5,8 @@
 <h3 align="center">Your goal. Your team. Your control.</h3>
 
 <p align="center">
-  A goal-driven AI orchestration workspace for building agent teams,<br>
-  approving their work, inspecting task records and checking their results.
+  An open-source, goal-driven AI orchestration workspace.<br>
+  Turn a goal into an inspectable team, approve the work, and follow verified results and reviewable drafts.
 </p>
 
 <p align="center">
@@ -16,11 +16,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Srujan-Sannakki/Athena/actions/workflows/checks.yml"><img alt="Athena checks" src="https://github.com/Srujan-Sannakki/Athena/actions/workflows/checks.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-22a06b"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&logoColor=white">
   <img alt="API FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white">
   <a href="docs/STUDIO.md#postgresql-storage"><img alt="PostgreSQL storage" src="https://img.shields.io/badge/Storage-PostgreSQL-4169e1?logo=postgresql&logoColor=white"></a>
   <a href="docs/STUDIO.md#limits-and-privacy"><img alt="Gemini provider" src="https://img.shields.io/badge/AI-Gemini-4285f4?logo=googlegemini&logoColor=white"></a>
-  <a href="docs/STORIES.md"><img alt="In development" src="https://img.shields.io/badge/Status-In_development-7355c7"></a>
+  <a href="docs/STORIES.md"><img alt="Phase 1 implemented; active development" src="https://img.shields.io/badge/Status-Active_development-7355c7"></a>
 </p>
 
 <p align="center">
@@ -36,7 +38,14 @@
 
 ## Meet Athena
 
-Instead of building a separate application for every task, Athena lets you describe an objective, choose or generate a team of compatible tools, approve the plan and follow the work to its deliverables. You can inspect a failed step, pause a run or branch from a saved checkpoint.
+Athena is a local AI orchestration workspace for people who want to coordinate agents and tools without giving up control of the work. Instead of building a separate workflow for every objective, describe what you need, let a configured model propose a compatible team, and review the plan before anything runs.
+
+- **Plan dynamically.** Select agents, registered tools, dependencies and permitted model providers according to the goal. Ask for clarification when information is missing.
+- **Keep control.** Review each proposed task, data exposure and budget reservation before approving its version.
+- **Recover safely.** Inspect failures, propose a revised plan and reuse compatible completed checkpoints after a new approval.
+- **Check the result.** Preserve task records, source references and deterministic verification where the tool supports it. Unverified AI interpretations remain reviewable drafts.
+
+Athena is in active development. Its Phase 1 orchestration layer is implemented; it is not a general-purpose autonomous execution sandbox or a hardened hosted service. See [supported capabilities](#capabilities) and the [roadmap and known gaps](docs/STORIES.md).
 
 | **For someone trying Athena** | **For someone building with Athena** |
 | :--- | :--- |
@@ -47,20 +56,20 @@ Instead of building a separate application for every task, Athena lets you descr
 
 ## Run your first task
 
-Start with Python 3.11 or newer and Bash. On macOS the launcher uses Homebrew PostgreSQL 17. For other hosts configure `ATHENA_DATABASE_URL` or select the SQLite option below. The launcher installs Python dependencies on first use.
+Start with Python 3.11 or newer and Bash (macOS or Linux; Windows users can use WSL). The fastest way to try the bundled local example is SQLite, with no model account, API key or database server required. The launcher installs Python dependencies on first use. For durable PostgreSQL-backed runs, use the database options below.
 
 > Already have an Athena workspace? Read the [PostgreSQL migration guide](docs/STUDIO.md#postgresql-storage) before upgrading.
 
 ```bash
 git clone https://github.com/Srujan-Sannakki/Athena.git
 cd Athena
-bash start-studio.sh --offline
+bash start-studio.sh --sqlite --offline
 ```
 
 **[Open Athena Studio ↗](http://127.0.0.1:8010/)** after the server starts.
 
 1. Create a local account.
-2. In Command center, select **New objective** → **Try a guided example** → **Preview plan**.
+2. In Command center, select **New objective** → **Try a guided example** → **Plan objective**.
 3. Inspect the team, then select **Create run** → **Approve version 1**.
 4. Open **Deliverables** after the five tasks finish.
 
@@ -72,10 +81,10 @@ No AI key is needed for this local example. Expand the options below for other c
 Stop the existing server with Ctrl+C.
 
 ```bash
-bash start-studio.sh --gemini
+bash start-studio.sh --sqlite --gemini
 ```
 
-Enter your own Gemini API key when prompted. The key is hidden as you type. Select **Ask AI to plan** in Studio to request a model-generated plan. Review the requested permissions and applicable budgets before approval. Free-tier quotas and data handling are subject to Google's terms.
+Enter your own Gemini API key when prompted. The key is hidden as you type. Choose **AI-selected team** and enter your objective. Select **Plan objective** to request a model-generated plan. If Athena asks a question, answer it to resume planning. Review the proposed tools, dependencies, model routes, permissions and reservations before creating and approving the run. Free-tier quotas and data handling are subject to Google's terms.
 
 [Model and budget configuration →](docs/STUDIO.md#limits-and-privacy)
 
@@ -86,7 +95,7 @@ Enter your own Gemini API key when prompted. The key is hidden as you type. Sele
 
 | Storage | Launch |
 | --- | --- |
-| PostgreSQL on macOS | `bash start-studio.sh` |
+| PostgreSQL on macOS (Homebrew PostgreSQL 17) | `bash start-studio.sh --gemini` or `bash start-studio.sh --offline` |
 | Existing PostgreSQL server | Set `ATHENA_DATABASE_URL`, then run `bash start-studio.sh` |
 | SQLite, local alternative | `bash start-studio.sh --sqlite` |
 | SQLite, offline tools | `bash start-studio.sh --sqlite --offline` |
@@ -257,19 +266,25 @@ Custom integrations are currently operator-configured read-only HTTPS GET or lim
 
 ```mermaid
 flowchart TD
-    A["User objective"] --> P["Plan and tool selection"]
-    P --> G{"Human approval"}
+    A["User objective"] --> P["Goal-driven orchestrator"]
+    P --> I{"Enough information?"}
+    I -->|Clarify| U["User answer"]
+    U --> P
+    I -->|Yes| V["Validate team and dependencies"]
+    V --> G{"Human approval"}
     G -->|Revise| P
     G -->|Approve| Q["Durable task queue"]
-    Q --> W["Workers and tools"]
-    W --> C{"Result checks"}
-    C -->|Blocked| B["Inspect or branch"]
+    Q --> W["Workers and registered tools"]
+    W --> C{"Tool-specific result checks"}
+    C -->|Blocked| B["Inspect or propose recovery"]
     B --> P
-    C -->|Passed| D["Deliverables and audit trail"]
-    Q -.-> S[("PostgreSQL")]
+    C -->|Complete| D["Deliverables, check status and audit trail"]
+    Q -.-> S[("PostgreSQL or SQLite")]
     W -.-> S
     C -.-> S
 ```
+
+The orchestrator proposes work; the execution engine enforces permissions, version approval, dependencies and configured reservations. The model cannot grant itself new tools or permissions.
 
 <details>
 <summary><b>Architecture layers — follow a request to the database</b></summary>
@@ -279,7 +294,7 @@ flowchart TD
 | Workspace | [Studio interface](web/studio/) |
 | Accounts and permissions | [Accounts](studio/accounts.py) · [Access](studio/access.py) |
 | HTTP API | [FastAPI routes](studio/api.py) |
-| Orchestration | [Execution engine](studio/engine.py) · [Tool catalog](studio/tools.py) |
+| Orchestration | [Goal planner](studio/orchestrator.py) · [Execution engine](studio/engine.py) · [Tool catalog](studio/tools.py) |
 | Model providers | [Model adapters](studio/models.py) |
 | Research | [Research](core/research.py) · [Web sources](core/web_sources.py) |
 | Persistence | [Storage](studio/storage.py) · [Migration](studio/migrate.py) |
@@ -296,8 +311,9 @@ Expand a group to see what is available and where its limits are. For full engin
 <details>
 <summary><b>Agent orchestration and control</b></summary>
 
-- Goal-driven team planning by default, persistent clarification, per-task model selection, typed handoffs and approval-gated recovery; guided and manual alternatives.
+- Goal-driven planning, persistent clarification and per-task model selection; guided and manual alternatives.
 - Dependency graphs, parallel task execution and typed handoffs.
+- AI-proposed recovery for blocked runs with compatible checkpoint reuse and new approval.
 - Approval, pause, resume, cancellation and blocker inspection.
 - Branching, partial reruns and event replay.
 
@@ -359,11 +375,17 @@ This is primarily a local workspace. Remote deployment needs appropriate hardeni
 <details>
 <summary><b>Run the project checks</b></summary>
 
-From the repository root, with dependencies installed:
+The public-release CI run passed **116 automated tests**, including PostgreSQL integration, concurrent task claiming and storage migration. The live CI badge above reports the latest result. AI workflow tests use controlled model responses; these do not guarantee live-provider availability or output quality.
+
+With Python and Node.js installed, from the repository root:
 
 ```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 bash scripts/check.sh
 ```
+
+PostgreSQL integration tests require a reachable test database configured with `ATHENA_TEST_DATABASE_URL`. GitHub Actions provisions PostgreSQL 17 automatically. The standard local run skips tests that need this database when it is not configured.
 
 [GitHub Actions history](https://github.com/Srujan-Sannakki/Athena/actions) · [Contributing guide](CONTRIBUTING.md)
 
@@ -392,6 +414,15 @@ client.close()
 The example creates a pending plan; it does not approve or execute it. See the [complete SDK example](docs/STUDIO.md#python-sdk) to approve a specific plan, wait for execution and download the result.
 
 </details>
+
+## Contributing
+
+Athena welcomes reproducible bug reports, tool ideas, documentation improvements and code contributions.
+
+- Consult the [roadmap](docs/STORIES.md) before proposing a major feature.
+- [Open an issue](https://github.com/Srujan-Sannakki/Athena/issues) for bugs and suggestions.
+- Read the [contributing guide](CONTRIBUTING.md) before opening a pull request.
+- Report vulnerabilities privately using the [security policy](SECURITY.md). Do not include secrets or personal workspace data in issues or pull requests.
 
 ---
 
