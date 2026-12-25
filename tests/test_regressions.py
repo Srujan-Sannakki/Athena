@@ -47,6 +47,14 @@ class RegressionTests(unittest.TestCase):
             self.assertAlmostEqual(self.status(job)["deadline"], start + 108)
             self.assertEqual(self.finish(job)["state"], "finished")
 
+    def test_mask_preserves_iso_dates_and_redacts_numbers(self):
+        query = "TCS.NS 2026-01-01 2026-12-24"
+        self.assertEqual(models.mask(query), query)
+        self.assertEqual(models.mask("Phone +91 98765 43210; card 4111-1111-1111-1111"),
+                         "Phone [number]; card [number]")
+        self.assertEqual(models.mask("2026-01-01 9876543210 2026-12-24"),
+                         "2026-01-01 [number] 2026-12-24")
+
 
 if os.getenv("ATHENA_TEST_DATABASE_URL"):
     from tests.test_storage import isolated_postgres

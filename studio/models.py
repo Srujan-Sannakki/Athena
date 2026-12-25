@@ -1,5 +1,6 @@
 """Provider adapters. Credentials stay out of plans, prompts, events and artifacts."""
 import json
+from datetime import date
 import os
 import re
 import httpx
@@ -55,7 +56,19 @@ def mask(text):
     text = re.sub(r"(?i)\b(password|passwd|api[_ -]?key|secret|token|authorization)\s*[:=]\s*[^\n,;]+",r"\1=[masked]",text)
     text = re.sub(r"(?i)\b(?:sk-|AIza|ghp_|github_pat_|Bearer +)[\w.-]{8,}", "[masked]", text)
     text = re.sub(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[email]",text)
-    return re.sub(r"(?<!\w)\+?(?:\d[ -]?){10,16}(?!\w)","[number]",text)
+    # Split only at valid, standalone ISO dates before matching digit groups.
+    # Otherwise a range of two dates looks exactly like a spaced card number.
+    numbers = re.compile(r"(?<!\w)\+?\d(?:[ -]?\d){9,15}(?!\w)")
+    parts, start = [], 0
+    for match in re.finditer(r"(?<![\w-])\d{4}-\d{2}-\d{2}(?![\w-])", text):
+        try:
+            date.fromisoformat(match[0])
+        except ValueError:
+            continue
+        parts.extend((numbers.sub("[number]",text[start:match.start()]),match[0]))
+        start = match.end()
+    parts.append(numbers.sub("[number]",text[start:]))
+    return "".join(parts)
 
 
 def complete(cfg, instruction, context, evidence, correction=""):
