@@ -219,3 +219,21 @@ if os.getenv("ATHENA_TEST_DATABASE_URL"):
         def setUp(self):
             self.enterContext(isolated_postgres(os.environ["ATHENA_TEST_DATABASE_URL"]))
             engine.init()
+
+class LoginArtworkTests(unittest.TestCase):
+    def test_login_scene_edges_and_constellation(self):
+        import re
+        import xml.etree.ElementTree as ET
+        root = Path(__file__).resolve().parents[1] / "web" / "studio"
+        html = (root / "index.html").read_text()
+        svg = ET.fromstring(re.search(r'<svg class="dawn-scene".*?</svg>', html, re.S)[0])
+        ns = {"s": "http://www.w3.org/2000/svg"}
+        self.assertIsNotNone(svg.find('.//s:g[@class="owl-lines"]', ns))
+        stars = svg.findall('.//s:g[@class="owl-stars"]/s:circle', ns)
+        self.assertTrue(18 <= len(stars) <= 24)
+        self.assertEqual(svg.get("preserveAspectRatio"), "xMinYMid meet")
+        fade = svg.find('.//s:linearGradient[@id="scene-fade"]', ns)
+        self.assertLessEqual(float(fade[1].get("offset")), .72)
+        css = (root / "login.css").read_text()
+        self.assertIn("inset:-10px auto -10px -10px", css)
+        self.assertIn("top:-8px", css)

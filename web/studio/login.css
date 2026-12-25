@@ -7,7 +7,7 @@
   background:radial-gradient(ellipse at 28% 64%,#36204f 0%,#25133f 32%,#120A24 72%);
   color:var(--auth-text);color-scheme:dark;
 }
-#gate .login-art{position:absolute;inset:0 auto 0 0;width:67%;height:100%;padding:0;overflow:hidden;background:none;pointer-events:none;z-index:-1;display:block}
+#gate .login-art{position:absolute;inset:-10px auto -10px -10px;width:calc(67% + 20px);height:calc(100% + 20px);padding:0;overflow:hidden;background:none;pointer-events:none;z-index:-1;display:block}
 #gate .login-art::before,#gate .login-art::after{content:none}
 .dawn-scene{display:block;width:100%;height:100%;transform:translate(var(--scene-x,0px),var(--scene-y,0px));transition:transform .65s ease-out}
 .sky-stars,.owl-stars{animation:auth-stars-in 1.5s ease-out both}
@@ -64,7 +64,7 @@
 #gate.auth-leaving .temple-light{filter:brightness(1.35) saturate(1.16)}
 #gate.auth-leaving{animation:auth-leave .45s ease-in both}
 @keyframes auth-leave{0%{opacity:1}25%{opacity:1}100%{opacity:0}}
-@media(max-width:1100px) and (min-width:800px){#gate{grid-template-columns:minmax(0,1fr) minmax(320px,380px);padding-right:5vw}#gate .login-art{width:64%}}
+@media(max-width:1100px) and (min-width:800px){#gate{grid-template-columns:minmax(0,1fr) minmax(320px,380px);padding-right:5vw}#gate .login-art{width:calc(64% + 20px)}}
 @media(max-width:799px){
  #gate{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:0 24px 36px;gap:0;min-height:100dvh;background:linear-gradient(#160c2c,#120A24 58%)}
  #gate .login-art{position:relative;inset:auto;order:-1;width:calc(100% + 48px);height:clamp(250px,64vw,345px);flex:none;z-index:0;mask-image:linear-gradient(black 84%,transparent)}
@@ -80,6 +80,6 @@
 }
 @media(max-width:400px){#gate .login-art{height:264px}#gate .dawn-scene{top:-36px}}
 @media(prefers-reduced-motion:reduce){#gate *,#gate.auth-leaving{animation:none!important;transition:none!important;transform:none!important}#gate #togglePassword{transform:translateY(-50%)!important}#gate .owl-lines path{stroke-dashoffset:0} }
-@media(max-width:799px){#gate .login-art{height:clamp(300px,76vw,365px);mask-image:linear-gradient(black 90%,transparent)}#gate .dawn-scene{top:-17px}}
-@media(max-width:400px){#gate .login-art{height:300px}#gate .dawn-scene{top:-17px}}
-@media(max-width:1100px) and (min-width:800px){#gate .login-art{width:59%}}
+@media(max-width:799px){#gate .login-art{height:clamp(300px,76vw,365px);mask-image:linear-gradient(black 90%,transparent)}#gate .dawn-scene{top:-8px}}
+@media(max-width:400px){#gate .login-art{height:300px}#gate .dawn-scene{top:-8px}}
+@media(max-width:1100px) and (min-width:800px){#gate .login-art{width:calc(59% + 20px)}}

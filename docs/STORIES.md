@@ -1,6 +1,6 @@
 # Athena user story coverage
 
-Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with the [Studio guide](STUDIO.md) and [Studio tests](../tests/test_studio.py).
+Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with the [Studio guide](STUDIO.md) and [Studio tests](../tests/test_studio.py). See also the [targeted regressions](../tests/test_regressions.py).
 
 | Story | Status | Evidence or gap |
 |---|---|---|
@@ -9,10 +9,10 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-1.3 Know early what Athena can’t do | Partial | Typed catalog validation, explicit unsupported response and bounded correction. LLM unsupported intent detection remains imperfect |
 | US-2.1 Get a proposed team for my goal | Partial | Default goal-driven model planner generates arbitrary validated dependency graphs from the registered catalog. Live model planning untested |
 | US-2.2 See the plan as a dependency graph | Implemented | Graph and typed backward-only dependencies |
-| US-2.3 Know the cost and data exposure up front | Partial | Data categories and reservations shown. Estimates are not provider bills |
+| US-2.3 Know the cost and data exposure up front | Partial | Data categories and reservations shown; cloud cost is unknown until a positive reservation or explicit free-tier confirmation. Estimates are not provider bills |
 | US-3.1 Edit before running | Implemented | Manual task edits, connections and ordering |
 | US-3.2 Approve exactly what I saw | Implemented | Version-locked approval and immutable approved plan |
-| US-3.3 Pause, resume, cancel | Implemented | Pause, resume, cancel and late-result fencing |
+| US-3.3 Pause, resume, cancel | Implemented | Pause, resume, cancel and late-result fencing; active-time limit excludes paused time |
 | US-3.4 Approve sensitive actions | Partial | Review queue and version-specific consent per external task. Outbound mutations unavailable |
 | US-4.1 Parallel work | Implemented | Parallel worker claims gated by prior completion |
 | US-4.2 Agents hand off work to each other | Implemented | Typed outputs scoped to explicit inputs; integration tasks and handoff events |
@@ -20,16 +20,16 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-5.1 Agents do real work with tools | Partial | Files, APIs and web tools. No generated Python execution sandbox |
 | US-5.2 Least-privilege permissions | Partial | Tool allowlist, task-scoped data, untested code fallback. No sandbox runtime |
 | US-5.3 Connect my own tools | Partial | Opt-in JSON MCP and GET adapters. No streaming or live interoperability test |
-| US-6.1 Every output is checked | Partial | Decimal checks and exact marked quotations. Open-ended outputs stay drafts |
+| US-6.1 Every output is checked | Partial | Decimal checks accept Indian and Western thousands separators and rupee amounts; ambiguous values are rejected. Exact quotations and day–month deadlines; inferred actions require review. Open-ended outputs stay drafts |
 | US-6.2 One correction, then a human | Partial | Bounded planner correction, blocked-run AI recovery, checkpoint reuse and new approval. No autonomous rewrite of approved steps |
 | US-6.3 Never fake a pass | Implemented | Separate verified totals, drafts, source excerpts and untested labels |
 | US-7.1 Watch the team work | Partial | Live graph and event feed. Limited agent messages |
 | US-7.2 Inspect any task | Implemented | Task detail, checkpoints, inputs, failures and attempts |
 | US-7.3 Logs and history | Partial | Ordered event feed. No comprehensive redaction audit |
-| US-8.1 Survive crashes | Implemented | Durable checkpoints, token fencing and lease recovery |
+| US-8.1 Survive crashes | Implemented | Durable checkpoints, 30-second leases renewed every 10 seconds, expired results rejected and crash recovery tested with simulated time |
 | US-8.2 Retry temporary failures | Implemented | One retry for temporary failures. Permission errors stop |
 | US-8.3 Reconnect without gaps | Implemented | Complete event history fetched after reconnect |
-| US-9.1 Set a budget | Partial | Call, agent, time and fixed reservation caps. No guaranteed provider invoice cap |
+| US-9.1 Set a budget | Partial | Call, agent, active-time and fixed reservation caps; unknown cloud cost blocks dispatch. No guaranteed provider invoice cap |
 | US-9.2 Track spending live | Partial | Reservations and reported tokens. No invoice reconciliation |
 | US-10.1 Use different models | Partial | Gemini, OpenAI, Claude and Ollama adapters. Live credentials untested |
 | US-10.2 Right model for the job | Partial | Per-task provider selection within an authorized model set and optional local routing. No measured quality optimizer |
@@ -53,7 +53,7 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-17.2 Agent scorecards | Partial | Tool scorecards and historical costs by deliverable name. No template-specific attribution |
 | US-17.3 Evaluation suites | Partial | Output fragment assertions saved with templates. No benchmark comparison runner |
 | US-18.1 Prompt-injection defence | Partial | Constrained tool dispatch and untrusted source instructions. Residual injection risk |
-| US-18.2 Sensitive-data protection | Partial | Pattern-based masking only |
+| US-18.2 Sensitive-data protection | Partial | Pattern-based masking preserves valid ISO dates and redacts phone/card patterns |
 | US-18.3 Policy rules | Partial | Disabled tools and maximum budgets. No external recipient policy engine |
 | US-18.4 Secrets vault and kill switch | Partial | Keychain adapter and workspace stop. In-flight third-party requests cannot be revoked |
 | US-19.1 Shared workspaces | Partial | Team membership and comments. Self-hosted multi-user deployment untested |
@@ -70,5 +70,5 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-22.3 Self-hosted and offline mode | Partial | Standalone local mode and Ollama adapter. Live local model untested |
 | US-22.4 Export results anywhere | Partial | Excel, CSV, Markdown, ZIP and print. No PowerPoint, Docs or Notion delivery |
 | US-23.1 Keyboard and screen-reader support | Partial | Labels, focus styles and keyboard alternatives. Full accessibility audit pending |
-| US-23.2 Mobile companion | Partial | Responsive interface. No remote mobile deployment |
+| US-23.2 Mobile companion | Partial | Responsive login scene regression and 390 × 844 browser capture. No remote mobile deployment |
 | US-23.3 Voice and multilingual input | Partial | Browser voice recognition and Unicode goals. No end-to-end translation tests |
