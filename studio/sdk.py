@@ -1,4 +1,6 @@
 """Small Python client. Keep the client alive to retain a private browser-equivalent session."""
+from base64 import b64encode
+from pathlib import Path
 import time
 from urllib.parse import urlsplit
 import httpx
@@ -22,6 +24,11 @@ class Athena:
         response = self.client.post(action,json=data)
         response.raise_for_status()
         return response.json()
+
+    def extract(self,path,sheet=None):
+        """Upload a PDF, XLSX, DOCX or text file and return its extracted text."""
+        file = Path(path)
+        return self.post("extract",name=file.name,content=b64encode(file.read_bytes()).decode(),sheet=sheet)
 
     def create(self,goal,**options):
         return self.post("create",goal=goal,**options)
@@ -63,7 +70,9 @@ class Athena:
             self.client.close()
 
 
-def read_tool(name, url, description, input_field="q", mcp_method=None, credential=None):
+def read_tool(name, url, description, input_field="q", mcp_method=None, credential=None, params=None, post=False):
     """Create a registration for the owner's ATHENA_READ_TOOLS JSON mapping."""
-    return {"ext_"+name:dict(url=url,readonly=True,description=description,input=input_field,
-            method=mcp_method,kind="mcp" if mcp_method else "get",credential=credential)}
+    spec = dict(url=url,readonly=True,description=description,method=mcp_method,
+                kind="mcp" if mcp_method else "post" if post else "get",credential=credential)
+    spec.update({"params":params} if params else {"input":input_field})
+    return {"ext_"+name:spec}

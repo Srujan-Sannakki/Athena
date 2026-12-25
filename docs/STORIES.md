@@ -1,10 +1,10 @@
 # Athena user story coverage
 
-Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with the [Studio guide](STUDIO.md) and [Studio tests](../tests/test_studio.py). See also the [targeted regressions](../tests/test_regressions.py).
+Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with the [Studio guide](STUDIO.md) and [Studio tests](../tests/test_studio.py). Phase 2 checks: [tests](../tests/test_phase2.py). See also the [targeted regressions](../tests/test_regressions.py).
 
 | Story | Status | Evidence or gap |
 |---|---|---|
-| US-1.1 Describe a goal in plain language | Implemented | Goal input and UTF-8 CSV/TXT validation, 5 MiB limit |
+| US-1.1 Describe a goal in plain language | Implemented | Goal input and bounded CSV/TXT/MD/PDF/XLSX/DOCX extraction, up to 8 MiB input and 5 MiB text; PDF OCR unavailable |
 | US-1.2 Get asked when something is unclear | Partial | Durable multi-turn planning clarification, resumable questions and cumulative reservations. Live provider coverage pending |
 | US-1.3 Know early what Athena can’t do | Partial | Typed catalog validation, explicit unsupported response and bounded correction. LLM unsupported intent detection remains imperfect |
 | US-2.1 Get a proposed team for my goal | Partial | Default goal-driven model planner generates arbitrary validated dependency graphs from the registered catalog. Live model planning untested |
@@ -17,9 +17,9 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-4.1 Parallel work | Implemented | Parallel worker claims gated by prior completion |
 | US-4.2 Agents hand off work to each other | Implemented | Typed outputs scoped to explicit inputs; integration tasks and handoff events |
 | US-4.3 Agents ask for help or flag problems | Partial | Agent clarification protocol blocks execution and permits a human-guided recovery proposal. Live provider coverage pending |
-| US-5.1 Agents do real work with tools | Partial | Files, APIs and web tools. No generated Python execution sandbox |
-| US-5.2 Least-privilege permissions | Partial | Tool allowlist, task-scoped data, untested code fallback. No sandbox runtime |
-| US-5.3 Connect my own tools | Partial | Opt-in JSON MCP and GET adapters. No streaming or live interoperability test |
+| US-5.1 Agents do real work with tools | Partial | Files, APIs and web tools. Optional Docker sandbox for generated Python; model test reports are not independent verification. No outbound write actions |
+| US-5.2 Least-privilege permissions | Partial | Tool allowlist, task-scoped data, opt-in container sandbox without network or host files |
+| US-5.3 Connect my own tools | Partial | Opt-in typed GET and operator-confirmed read-only POST adapters; MCP JSON/SSE reply parsing and discovery tested with fixtures. Live interoperability pending |
 | US-6.1 Every output is checked | Partial | Decimal checks accept Indian and Western thousands separators and rupee amounts; ambiguous values are rejected. Exact quotations and day–month deadlines; inferred actions require review. Open-ended outputs stay drafts |
 | US-6.2 One correction, then a human | Partial | Bounded planner correction, blocked-run AI recovery, checkpoint reuse and new approval. No autonomous rewrite of approved steps |
 | US-6.3 Never fake a pass | Implemented | Separate verified totals, drafts, source excerpts and untested labels |
@@ -66,7 +66,7 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-21.2 Guided first run | Implemented | Guided sales example |
 | US-21.3 Plain-language plan summary | Implemented | Plain-language plan overview |
 | US-22.1 API and SDK | Partial | REST and Python client. No published package |
-| US-22.2 Custom tool plugins | Partial | Read-only tool registration with one string input. No arbitrary input schemas |
+| US-22.2 Custom tool plugins | Partial | Read-only tool registration with one string or typed scalar arguments. No arbitrary nested input schemas |
 | US-22.3 Self-hosted and offline mode | Partial | Standalone local mode and Ollama adapter. Live local model untested |
 | US-22.4 Export results anywhere | Partial | Excel, CSV, Markdown, ZIP and print. No PowerPoint, Docs or Notion delivery |
 | US-23.1 Keyboard and screen-reader support | Partial | Labels, focus styles and keyboard alternatives. Full accessibility audit pending |

@@ -10,9 +10,10 @@ from datetime import date
 import secrets
 from time import time
 from zipfile import ZipFile, ZIP_DEFLATED
+from base64 import b64decode
 from fastapi import APIRouter, Request, Response, HTTPException
 from .storage import json_field, url
-from . import engine as e, models, tools, access, workbook, accounts, orchestrator
+from . import documents, engine as e, models, tools, access, workbook, accounts, orchestrator
 
 router = APIRouter(prefix="/studio-api")
 
@@ -200,11 +201,30 @@ async def post(request:Request,action:str):
         raise HTTPException(422,"Invalid request fields.")
 
 
+def extract_document(data):
+    """Turn an uploaded document into text. Nothing is stored until a run is created."""
+    encoded = data.get("content")
+    if not isinstance(encoded,str):
+        raise ValueError("Attach a file.")
+    if len(encoded) > 4 * ((documents.MAX_FILE + 2) // 3):
+        raise ValueError("Choose a nonempty file up to 8 MiB.")
+    try:
+        raw = b64decode(encoded,validate=True)
+    except ValueError:
+        raise ValueError("The upload was incomplete. Attach the file again.") from None
+    sheet = data.get("sheet")
+    if sheet is not None and not isinstance(sheet,str):
+        raise ValueError("Invalid sheet name.")
+    return documents.extract(data.get("name"),raw,sheet)
+
+
 def update(who,action,data):
     if action in ("create","plan","approve","resume","branch","schedule"):
         with e.db() as c:
             if c.execute("SELECT 1 FROM switches WHERE owner=? AND stopped=1",(who,)).fetchone():
                 raise ValueError("Workspace stopped. Admin must enable execution.")
+    if action=="extract":
+        return extract_document(data)
     if action=="plan":
         return orchestrator.begin(who,data)
     if action=="recover_plan":
@@ -240,7 +260,7 @@ def update(who,action,data):
         with e.db() as c:
             j = e.create(c,who,cfg,plan,text)
             if data.get("auto") is True:
-                if any(n["tool"] in tools.AI|tools.NETWORK for n in plan):
+                if any(n["tool"] in tools.AI|tools.NETWORK|tools.SANDBOX for n in plan):
                     raise ValueError("Automatic approval is limited to local file operations.")
                 e.control(c,who,j,"approve",{"version":1})
             return snapshot(c,who,j)

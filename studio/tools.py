@@ -13,6 +13,8 @@ from . import extensions
 from athena import calculate, format_amount, read_rows, verify
 from core.workflows import extract, check_notes
 from core.research import gather, repository
+from . import research, sandbox
+from . import repository as repo_analysis
 from core.web_sources import public_url
 from core.prices import parse, history
 
@@ -30,49 +32,75 @@ TOOLS = {
     "package": ("Reviewer", ["python","tests"], "untested", "Check syntax and package both files without executing generated code."),
     "write": ("Writer", [], "draft", "Write a complete Markdown deliverable that satisfies the objective."),
     "edit": ("Editor", ["draft"], "draft", "Review and improve the supplied draft against the objective."),
-    "search": ("Researcher", [], "evidence", "Search the public web."),
-    "page": ("Reader", [], "evidence", "Read one public HTTPS URL."),
+    "digest": ("Document analyst", [], "draft", "Answer the objective from the attached document, citing passages. Local model only."),
+    "search": ("Researcher", [], "evidence", "Search the public web. Write one to four focused queries, one per line."),
+    "page": ("Reader", [], "evidence", "Read up to eight public HTTPS pages or PDFs, one URL per line."),
+    "repo": ("Repository analyst", [], "evidence", "Analyse structure, dependencies, history and key files of a public GitHub repository URL."),
     "github": ("Repository reader", [], "evidence", "Inspect a public GitHub repository."),
     "prices": ("Market analyst", [], "evidence", "Read historical closes for SYMBOL YYYY-MM-DD YYYY-MM-DD."),
     "synthesize": ("Analyst", ["evidence"], "draft", "Answer from the supplied excerpts. Cite supporting passage numbers like [1]."),
-    "compose": ("Integrator", ["draft"], "draft", "Combine one or more connected drafts, evidence sets, or locally verified summaries into a deliverable. Preserve citations and uncertainty."),
+    "compose": ("Integrator", ["draft"], "draft", "Combine one or more connected drafts, evidence sets, test results or locally verified summaries into a deliverable. Preserve citations and uncertainty."),
+    "run": ("Test runner", ["python","tests"], "tested", "Run the tests against the module inside the isolated sandbox."),
+    "execute": ("Code runner", ["python"], "tested", "Run the module as a script inside the isolated sandbox and capture its output."),
 }
-AI = {"write","edit","develop","tests","synthesize","compose"}
+AI = {"write","edit","develop","tests","synthesize","compose","digest"}
+SANDBOX = {"run","execute"}
 QUESTION_PROTOCOL = '\nIf essential user information is missing and no reasonable result can be produced, return ONLY {"athena_question":"your concise question"} instead of guessing. Never request keys, passwords or tokens.'
+
+
+# About 36 KB of passages, which fits the local context window requested below.
+DOCUMENT_PASSAGES = 150
 
 
 class NeedsInput(Exception):
     pass
-NETWORK = {"search","page","github","prices"}
+
+
+class TestsFailed(Exception):
+    pass
+
+
+NETWORK = {"search","page","github","repo","prices"}
 PLUGINS = extensions.registry()
 for name, spec in PLUGINS.items():
     NETWORK.add(name)
-    TOOLS[name] = (name, [], "evidence", spec["description"])
-FILES = {"validate","sum","inspect","summary","verify","extract","citations"}
+    TOOLS[name] = (name, [], "evidence", extensions.describe(spec))
+FILES = {"validate","sum","inspect","summary","verify","extract","citations","digest"}
 FLOWS = {
     "data": ["validate","sum","inspect","summary","verify"],
     "notes": ["extract","citations"],
     "python": ["develop","tests","package"],
     "writing": ["write"],
     "research": ["search","synthesize"],
+    "repository": ["repo","synthesize"],
+    "document": ["digest"],
+    "tested": ["develop","tests","run"],
     "manual": [],
 }
 
 
 def build(flow, goal, thorough):
     nodes = []
-    sequence = FLOWS[flow] + (["edit"] if thorough and flow in ("writing","research") else [])
+    link = re.search(r"https://github\.com/[\w-]+/[\w.-]+", goal)
+    if flow=="python" and sandbox.enabled():
+        flow = "tested"
+    sequence = FLOWS[flow] + (["edit"] if thorough and flow in ("writing","research","repository") else [])
     for tool in sequence:
         name, needs, out, desc = TOOLS[tool]
         deps = [next(i for i in range(len(nodes)-1,-1,-1) if TOOLS[nodes[i]["tool"]][2] == need) for need in needs]
-        nodes.append(dict(role=name, tool=tool, inputs=deps, instruction=goal if tool=="search" else desc))
+        instruction = " ".join(goal.split()) if tool=="search" else desc
+        if tool=="repo":
+            if not link:
+                raise ValueError("Include the public GitHub repository URL in the objective.")
+            instruction = link[0].rstrip(".")
+        nodes.append(dict(role=name, tool=tool, inputs=deps, instruction=instruction))
     return nodes
 
 
 def source_plan(goal, sources, summarize, thorough):
     """Convert user-selected sources to independent, reviewable retrieval tasks."""
-    if not isinstance(sources,list) or len(sources)>12:
-        raise ValueError("Use up to twelve public sources.")
+    if not isinstance(sources,list) or len(sources)>24:
+        raise ValueError("Use up to 24 public sources.")
     nodes = []
     for value in sources:
         if not isinstance(value,str) or not value.strip():
@@ -82,7 +110,7 @@ def source_plan(goal, sources, summarize, thorough):
             public_url(value)
             try:
                 repository(value)
-                tool = "github"
+                tool = "repo" if thorough else "github"
             except ValueError:
                 tool = "page"
         else:
@@ -90,7 +118,7 @@ def source_plan(goal, sources, summarize, thorough):
             tool = "prices"
         nodes.append(dict(tool=tool,role=TOOLS[tool][0],inputs=[],instruction=value))
     if not nodes:
-        nodes.append(dict(tool="search",role=TOOLS["search"][0],inputs=[],instruction=goal))
+        nodes.append(dict(tool="search",role=TOOLS["search"][0],inputs=[],instruction=" ".join(goal.split())))
     if summarize:
         nodes.append(dict(tool="synthesize",role="Analyst",inputs=list(range(len(nodes))),instruction=TOOLS["synthesize"][3]))
         if thorough:
@@ -114,11 +142,12 @@ def validate(plan, config, text):
                 raise ValueError(f"Task {i+1} has an invalid {key}.")
         if not isinstance(deps,list) or any(type(d)!=int or not 0 <= d < i for d in deps) or len(set(deps))!=len(deps):
             raise ValueError(f"Task {i+1} has missing, duplicate or cyclic dependencies.")
-        if "provider" in node and (tool not in AI or not isinstance(node["provider"],str)
-                                   or node["provider"] not in config.get("routes",{})):
+        if "provider" in node and not (tool=="digest" and node["provider"]=="Local") and (
+                tool not in AI or tool=="digest" or not isinstance(node["provider"],str)
+                or node["provider"] not in config.get("routes",{})):
             raise ValueError(f"Task {i+1} requested an unauthorized model provider.")
         types = [outputs[d] for d in deps]
-        flexible = (tool=="synthesize" and types and set(types)=={"evidence"}) or (tool=="compose" and types and set(types)<={"draft","evidence","verified"})
+        flexible = (tool=="synthesize" and types and set(types)=={"evidence"}) or (tool=="compose" and types and set(types)<={"draft","evidence","verified","tested"})
         if types != TOOLS[tool][1] and not flexible:
             raise ValueError(f"Task {i+1} needs these inputs in order: {TOOLS[tool][1]}.")
         if tool in FILES and not text.strip():
@@ -136,11 +165,17 @@ def validate(plan, config, text):
             rows = read_rows(text.encode(),(config["group"],config["amount"]))
             if not rows:
                 raise ValueError("CSV has no data records.")
-        if tool in {"page","github","prices"}:
-            {"page":public_url,"github":repository,"prices":parse}[tool](node["instruction"])
+        if tool in {"page","github","repo","prices"}:
+            {"page":research.urls,"github":repository,"repo":repository,"prices":parse}[tool](node["instruction"])
+        if tool=="search":
+            research.lines(node["instruction"],research.MAX_QUERIES,"search queries")
+        if tool in PLUGINS:
+            extensions.arguments(PLUGINS[tool],node["instruction"])
+        if tool=="run" and plan[deps[1]]["inputs"] != [deps[0]]:
+            raise ValueError("Tests must reference the implementation being run.")
         local_lineage = tool in FILES or any(file_lineage[d] for d in deps)
         if local_lineage and tool in AI:
-            provider = node.get("provider", "Local" if config.get("economy") and tool in {"write","tests"} else config["provider"])
+            provider = "Local" if tool=="digest" else node.get("provider", "Local" if config.get("economy") and tool in {"write","tests"} else config["provider"])
             if provider!="Local":
                 raise ValueError("File-derived results may be passed only to a Local model.")
         if local_lineage and tool in NETWORK:
@@ -148,7 +183,7 @@ def validate(plan, config, text):
         file_lineage.append(local_lineage)
         outputs.append(TOOLS[tool][2])
     sinks = set(range(len(plan))) - {d for n in plan for d in n["inputs"]}
-    if any(outputs[i] not in ("verified","untested","draft","evidence") for i in sinks):
+    if any(outputs[i] not in ("verified","untested","draft","evidence","tested") for i in sinks):
         raise ValueError("Connect unfinished work to a verifier, writer or package task.")
 
 
@@ -213,6 +248,28 @@ def actions_md(items):
     return "\n\n".join(lines)+"\n"
 
 
+def spread(evidence, limit):
+    """Trim evidence by taking turns between sources, so later pages and files are not dropped."""
+    if len(evidence)<=limit:
+        return evidence
+    groups = {}
+    for i,item in enumerate(evidence):
+        groups.setdefault(item["link"].split("#")[0],[]).append(i)
+    order = [group[n] for n in range(len(evidence)) for group in groups.values() if n<len(group)]
+    return [evidence[i] for i in sorted(order[:limit])]
+
+
+def _raise_question(output):
+    if not output.startswith("{"):
+        return
+    try:
+        question = json.loads(output)
+    except ValueError:
+        return
+    if isinstance(question,dict) and set(question)=={"athena_question"} and isinstance(question["athena_question"],str) and question["athena_question"].strip():
+        raise NeedsInput(question["athena_question"].strip()[:500])
+
+
 def perform(node, parents, cfg, text, generate):
     tool = node["tool"]
     arg = node["instruction"]
@@ -251,17 +308,30 @@ def perform(node, parents, cfg, text, generate):
         return {"files":{"actions.md":actions_md(items)},"confidence":"Needs review" if any(x.get("review") for x in items) else "Partly verified",
                 "check":"Source lines and quotations matched. Confirm inferred actions, owners and dates."}
     if tool in PLUGINS:
-        content = extensions.invoke(tool,arg)
+        approved = cfg.get("integrationRoutes", {}).get(tool)
+        if not approved or approved != extensions.fingerprint(PLUGINS[tool]):
+            raise PermissionError("Integration settings changed or were not locked. Create a new plan.")
+        content = extensions.invoke(tool,arg,approved)
         if not content.strip():
             raise ValueError("Empty integration response.")
         return {"evidence":[{"quote":content[i:i+500],"link":PLUGINS[tool]["url"]} for i in range(0,min(20000,len(content)),500)],
                 "check":"Received integration response","files":{"response.txt":content},"confidence":"Unverified source"}
+    if tool=="repo":
+        found = repo_analysis.analyse(arg,cfg["goal"])
+        note = "; ".join(found["warnings"])
+        return {"evidence":found["evidence"],"files":{"repository.md":found["report"]},"confidence":"Source excerpts",
+                "check":f"{found['files_read']} files read at a pinned commit"+(f" · {note}" if note else "")}
+    if tool in ("search","page"):
+        found = (research.search if tool=="search" else research.read_pages)(arg,cfg["goal"])
+        note = "; ".join(found["warnings"])
+        return {"evidence":found["evidence"],"confidence":"Source excerpts",
+                "check":f"{len(found['sources'])} sources read"+(f" · {note}" if note else ""),
+                "files":{"sources.md":"\n\n".join(x["quote"]+"\n\n"+x["link"] for x in found["evidence"])}}
     if tool in NETWORK:
         if tool=="prices":
             source = history(arg)
         else:
-            source = gather({"kind":"web" if tool=="search" else tool,"url":"" if tool=="search" else arg,
-                             "goal":arg if tool=="search" else cfg["goal"]})
+            source = gather({"kind":tool,"url":arg,"goal":cfg["goal"]})
         if source.get("warning") and source["evidence"]:
             first = next(iter(source["evidence"].values()))
             first["quote"] += " ("+source["warning"]+")"
@@ -271,21 +341,46 @@ def perform(node, parents, cfg, text, generate):
     if tool=="package":
         return {"files":{"solution.py":parents[0]["content"],"test_solution.py":parents[1]["content"]},
                 "confidence":"Untested","check":"Syntax parsed. No isolated sandbox configured. Tests were not executed."}
+    if tool in SANDBOX:
+        files = {"solution.py":parents[0]["content"]}
+        if tool=="run":
+            files["test_solution.py"] = parents[1]["content"]
+        result = sandbox.run(files,"tests" if tool=="run" else "script")
+        if not result["passed"]:
+            label = "Tests failed" if tool=="run" else f"Script failed (exit {result['exit']})"
+            raise TestsFailed(label+": "+result["output"][-300:])
+        # The report is what the sandbox printed. Code under test controls that text.
+        report = result["output"] or "(no output)"
+        check = (f"Container reported {result['tests']} passing model-written tests. Output is not independently verified."
+                 if tool=="run" else "Script exited successfully in an isolated container. Output not verified.")
+        return {"files":{**files,"result.txt":report},"content":report[:20000],"check":check,
+                "confidence":"Model tests reported pass" if tool=="run" else "Executed"}
+    if tool=="digest":
+        document = text.strip()
+        selected = research.select([{"url":"attached document","text":document}],cfg["goal"]+" "+arg,DOCUMENT_PASSAGES)
+        output = generate(arg,[],selected).strip()
+        ids = sorted(set(map(int,re.findall(r"\[(\d{1,5})\]",output))))
+        _raise_question(output)
+        if not ids or min(ids)<1 or max(ids)>len(selected):
+            raise ValueError("Citations must use supplied passage numbers.")
+        total = len(document)
+        covered = sum(len(x["quote"]) for x in selected)
+        scope = ("Whole document supplied to the model." if covered>=total*.9
+                 else f"Only the {len(selected)} passages closest to the objective were read, about {max(1,covered*100//total)}% of the document.")
+        output += "\n\n## Sources\n"+"\n".join(f"[{i}] {selected[i-1]['quote']}" for i in ids)
+        return {"content":output,"files":{"analysis.md":output+"\n\n"+scope+"\n"},"confidence":"Unverified draft",
+                "check":"Passage IDs checked. "+scope}
     if tool in AI:
         limit = max(1,60//max(1,len(parents)))
-        evidence = [x for p in parents for x in p.get("evidence",[])[:limit]]
+        evidence = [x for p in parents for x in spread(p.get("evidence",[]),limit)]
+        while len(json.dumps([x["quote"] for x in evidence],ensure_ascii=False).encode())>60000:
+            evidence.pop()
         context = [p["content"] for p in parents if "content" in p]
         if tool=="compose":
             context += [p["files"][name] for p in parents if "content" not in p
                         for name in ("summary.md","actions.md") if name in p.get("files",{})]
         output = generate(arg,context,evidence).strip()
-        if output.startswith("{"):
-            try:
-                question = json.loads(output)
-            except ValueError:
-                question = None
-            if isinstance(question,dict) and set(question)=={"athena_question"} and isinstance(question["athena_question"],str) and question["athena_question"].strip():
-                raise NeedsInput(question["athena_question"].strip()[:500])
+        _raise_question(output)
         if not output:
             raise ValueError("Empty model response.")
         if tool in ("develop","tests"):

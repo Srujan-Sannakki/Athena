@@ -47,7 +47,7 @@ function starter([flow,label,goal]){
 }
 function clearSource(){
  $("sourceLines").value="";$("evidenceOnly").checked=false;$("sourceOptions").open=false;
- source="";sourceName="";$("file").value="";$("flow").value="auto";$("unit").value="";$("guide").hidden=true;columns()
+ source="";sourceName="";$("file").value="";$("extraction").hidden=true;upload=null;$("extractPreview").textContent="";$("flow").value="auto";$("unit").value="";$("guide").hidden=true;columns()
 }
 function syncForm(){
  $("count").textContent=$("goal").value.length.toLocaleString("en-US")+" / 4,000";
@@ -65,7 +65,7 @@ function initInterface(){
  $("quick").replaceChildren(...starters.slice(0,4).map(starter));
  on("seeAll",library);on("removeFile",clearSource);
  on("help",()=>inspect("Studio guide",[
- "Describe the outcome you want. Attach a CSV for totals or a TXT file for meeting actions (UTF-8, up to 5 MiB).",
+ "Describe the outcome you want. Attach a CSV or Excel file for totals, or a text, Word or PDF file for actions and questions (up to 8 MiB).",
  "The default AI-selected team plans dynamically using the selected provider. Guided examples and manually selected tools remain available without AI planning. Review your model and permissions under Run settings.",
  "Check the tasks, inputs and estimated costs. Create the run and approve the version to begin. You can follow progress in Recent runs and open individual outputs under Deliverables.",
  "Press ⌘ Enter or Ctrl Enter in the objective box to preview."

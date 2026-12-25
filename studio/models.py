@@ -104,7 +104,7 @@ def complete(cfg, instruction, context, evidence, correction=""):
                    "generationConfig":{"maxOutputTokens":4096}}
     elif provider=="Local":
         url = "http://127.0.0.1:11434/api/chat"
-        payload.update(stream=False,options={"num_predict":4096})
+        payload.update(stream=False,options={"num_predict":4096,"num_ctx":int(os.getenv("ATHENA_LOCAL_CONTEXT","16384"))})
     elif provider=="OpenAI":
         url = "https://api.openai.com/v1/chat/completions"
         headers = {"Authorization":"Bearer "+secret("OPENAI_API_KEY")}

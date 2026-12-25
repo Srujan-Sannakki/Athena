@@ -30,4 +30,7 @@ jobs:
           node-version: '22'
       - run: python -m venv .venv
       - run: .venv/bin/python -m pip install -r requirements.txt
+      - run: docker pull python:3.12-slim
       - run: bash scripts/check.sh
+        env:
+          ATHENA_SANDBOX_TEST_IMAGE: python:3.12-slim

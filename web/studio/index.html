@@ -133,8 +133,9 @@
 <label for="goal" class="sr">Your objective</label>
 <textarea id="goal" maxlength="4000" rows="3" placeholder="Describe your objective, expected output, and any constraints…"></textarea>
 <div id="attachment" hidden><span data-icon="file" id="filename"></span><button id="removeFile" data-icon="x" aria-label="Remove file"></button></div>
+<div id="extraction" hidden><label id="sheetRow" hidden>Sheet<select id="sheet"></select></label><p id="extractNotes"></p><details><summary>Preview extracted text</summary><pre id="extractPreview"></pre></details></div>
 <div class="toolbar">
-<label class="attach" title="Attach CSV or TXT up to 5 MiB" data-icon="clip">Attach file<input type="file" id="file" accept=".csv,.txt" aria-label="Attach CSV or TXT up to 5 MiB"></label>
+<label class="attach" title="Attach CSV, TXT, MD, PDF, XLSX or DOCX up to 8 MiB" data-icon="clip">Attach file<input type="file" id="file" accept=".csv,.txt,.md,.pdf,.xlsx,.docx" aria-label="Attach a text, PDF, Excel or Word file up to 8 MiB"></label>
 <button id="voice" data-icon="mic" title="Dictate" aria-label="Dictate" hidden></button>
 <button id="remember" data-icon="bookmark" title="Add saved preference" aria-label="Add saved preference"></button>
 <span class="counter" id="count">0 / 4,000</span>
@@ -145,7 +146,7 @@
 <div class="section-heading"><h2>Run settings</h2><button id="sample" data-icon="play">Try a guided example</button></div>
 <div class="card settings">
 <div class="grid triple">
-<label>Starting point<select id="flow"><option value="auto">AI-selected team</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option></select></label>
+<label>Starting point<select id="flow"><option value="auto">AI-selected team</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option><option value="repository">GitHub repository analysis</option><option value="document">Document questions · local model</option></select></label>
 <label>Deliverable name<input id="name" value="deliverable" maxlength="64"></label>
 
 <label>Plan depth<select id="depth"><option value="fast">Fast</option><option value="full">Thorough</option></select></label>
@@ -157,9 +158,9 @@
 <p>AI planning uses these sources as constraints. Guided research uses them directly. Leave the list empty to search the web. Prices require an exchange ticker and two dates.</p>
 </details>
 <details><summary><span data-icon="sliders">Model, limits &amp; permissions</span><small id="modelBadge"></small></summary>
-<div class="grid"><label>Provider<select id="provider"></select></label><label>Call limit<input type="number" id="calls" min="0" max="32" value="4"></label>
+<div class="grid"><label>Provider<select id="provider"></select></label><label>Call limit<input type="number" id="calls" min="0" max="64" value="4"></label>
 <label>Reserved budget · ₹<input id="money" type="number" min="0" step=".01" value="0"></label>
-<label>Time limit · seconds<input id="seconds" type="number" value="300" min="1" max="7200"></label><label>Agent limit<input id="agents" type="number" min="1" max="16" value="8"></label></div>
+<label>Time limit · seconds<input id="seconds" type="number" value="300" min="1" max="7200"></label><label>Agent limit<input id="agents" type="number" min="1" max="32" value="8"></label></div>
 <label class="tick"><input type="checkbox" id="multiProvider">Allow Athena to select any configured model provider for individual agents.</label><label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
 </div>
 <div class="alternatives"><span>Or start with</span><button id="manual" data-icon="users">Build team</button><button id="planner" data-icon="magic">Ask AI to plan</button><button id="resumePlanning">Resume planning</button></div>

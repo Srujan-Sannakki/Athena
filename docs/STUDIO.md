@@ -189,16 +189,59 @@ and membership configuration out of the repository. Team sessions expire in
 24 hours. TLS and access management are required before any non-local deployment.
 Do not expose the legacy app to a network.
 
-Configure ATHENA_READ_TOOLS with JSON produced by studio.sdk.read_tool.
-An extension is a trusted administrator-chosen read-only HTTPS GET endpoint
-or JSON-response MCP endpoint with one string argument. Only use services
-you control and have confirmed are read-only. MCP supports 2025-06-18 HTTP
-JSON responses. Streaming and discovery are not implemented. Credentials
-are looked up by variable name. No arbitrary plugins run in the web process.
+Integrations are declared in ATHENA_READ_TOOLS (JSON) or in a file named by
+ATHENA_TOOLS_FILE. studio.sdk.read_tool builds one entry. An entry is a trusted,
+administrator-chosen read-only HTTPS GET or POST endpoint, or an MCP tool over
+HTTP (2025-06-18 or 2025-03-26, JSON or event-stream replies). It takes either one
+string (input) or typed params, in which case the task instruction is a JSON
+object. To list an MCP server's read-only tools as ready-made entries:
+
+    .venv/bin/python -m studio.extensions discover https://example.com/mcp --credential MY_TOKEN
+
+Only use services you control and have confirmed are read-only. Generic POST
+registrations additionally require `ATHENA_ALLOW_READ_POST=1`. A server's
+readOnlyHint is its own claim, not a guarantee. Registration changes invalidate previously approved integration tasks; make a new plan. Write actions and local (stdio) MCP servers are
+not supported. Credentials are looked up by variable name. No arbitrary plugins
+run in the web process.
 Webhook tokens rotate on replacement and are revoked on template edits.
 Use POST /studio-api/hook with X-Athena-Request set to 1, Authorization
 set to Bearer followed by the token, and UTF-8 file contents in the body.
 A trigger creates a pending run. No automated external action is authorized.
+
+## Documents
+
+Attach CSV, TXT, MD, PDF, XLSX or DOCX files up to 8 MiB. Athena extracts text
+(up to 5 MiB) and shows a preview. Check it before you create the run. An Excel
+sheet becomes CSV, so the sales report works on it. Scanned PDFs need OCR, which
+is not included. Document questions use a configured local Ollama model to answer from the file. It
+reads the passages closest to your objective and says how much that covered.
+PDF support needs pypdf, listed in requirements.txt.
+
+## Web research and repository analysis
+
+A search task accepts up to four queries, one per line, and reads up to ten
+pages, two per site. A page task reads up to eight HTTPS pages or PDFs. GitHub
+repository analysis needs the repository URL in the objective. It reports
+languages, layout, tests, CI, license, dependencies and recent commits, and reads
+up to 16 files at one pinned commit. It does not audit every file. Anonymous
+GitHub access allows 60 API requests an hour. ATHENA_GITHUB_TOKEN raises that.
+
+## Running generated code
+
+Execution is off by default. To enable it, install Docker, then:
+
+    docker pull python:3.12-slim
+    export ATHENA_SANDBOX=docker
+    ./start-studio.sh
+
+Python + tests then runs the tests. Each run uses a new container with no network,
+no host files, a read-only root, an unprivileged user, 256 MiB of memory, one CPU,
+64 processes, up to 64 KiB per output stream and a 30 second execution/transfer limit (ATHENA_SANDBOX_SECONDS).
+Only the standard library is available. There is no fallback to the host. A
+failing test blocks the run; use recovery to replan. A pass means the container reported that model-written tests passed; the code
+controls its output, so neither the report nor correctness is independently verified. Containers share the host
+kernel, so this is not a boundary for deliberately hostile code on a shared server.
+ATHENA_SANDBOX_IMAGE selects another local image.
 
 ## Python SDK
 
@@ -220,6 +263,8 @@ if input("Approve this plan? [y/N] ").lower() == "y":
         Path("actions.zip").write_bytes(client.download(run["id"]))
 client.close()
 ```
+
+client.extract("report.pdf") returns a document's text to pass as source.
 
 Run the tests with `.venv/bin/python -m unittest discover -s tests`.
 See [coverage](STORIES.md) for story-level status and known gaps.

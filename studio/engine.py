@@ -72,6 +72,8 @@ def allowed():
     enabled = set(tools.TOOLS)-set(os.getenv("ATHENA_DISABLED_TOOLS","").split(","))
     if os.getenv("ATHENA_OFFLINE")=="1":
         enabled -= tools.NETWORK
+    if not tools.sandbox.enabled():
+        enabled -= tools.SANDBOX
     return sorted(enabled)
 
 
@@ -86,7 +88,7 @@ def configure(data):
         raise ValueError("Enter a goal and a file name using letters, numbers, spaces or dashes.")
     text = data.get("source","")
     if not isinstance(text,str) or "\x00" in text or len(text.encode())>5*1024*1024:
-        raise ValueError("Use a UTF-8 CSV or TXT file up to 5 MiB.")
+        raise ValueError("Use UTF-8 text up to 5 MiB.")
     text = text.removeprefix("\ufeff")
     provider = data.get("provider","Local" if os.getenv("ATHENA_OFFLINE")=="1" else "Gemini")
     if provider not in models.MODELS or (os.getenv("ATHENA_OFFLINE")=="1" and provider!="Local"):
@@ -95,7 +97,7 @@ def configure(data):
     if not isinstance(permits,list) or not all(isinstance(x,str) for x in permits):
         raise ValueError("Invalid permissions.")
     cfg.update(provider=provider,model=models.MODELS[provider],allowed=sorted(set(permits)&set(allowed())),
-               agents=budget(data,"agents",8,16),calls=budget(data,"calls",4,32),
+               agents=budget(data,"agents",8,32),calls=budget(data,"calls",4,64),
                seconds=budget(data,"seconds",300,7200),money=budget(data,"money",0,100000),
                digest=sha256(text.encode()).hexdigest())
     if cfg["money"]>int(os.getenv("ATHENA_MAX_PAISE","100000")):
@@ -115,6 +117,8 @@ def configure(data):
     if not isinstance(checks,list) or len(checks)>20 or not all(isinstance(x,str) and 1<=len(x)<=200 for x in checks):
         raise ValueError("Use up to 20 expected output fragments.")
     cfg["checks"] = checks
+    cfg["integrationRoutes"] = {name: tools.extensions.fingerprint(tools.PLUGINS[name])
+                                for name in cfg["allowed"] if name in tools.PLUGINS}
     return cfg,text
 
 
@@ -137,6 +141,9 @@ def prepare(data):
 def route(cfg,node):
     if node["tool"] not in tools.AI:
         return cfg
+    if node["tool"]=="digest":
+        # Sends file text to the model, so it always runs on this machine, whatever the default provider.
+        return {**cfg,"provider":"Local","model":models.MODELS["Local"],"rate":0}
     selected = node.get("provider")
     if not selected and cfg.get("economy") and node["tool"] in {"write","tests"}:
         selected = "Local"
@@ -173,15 +180,15 @@ def preview(cfg,plan,*,used_calls=None,spent=None,completed=()):
     for idx,n in enumerate(plan):
         tool = n["tool"]
         model = tool in tools.AI
-        exposure = "Local only"
+        exposure = "Runs generated code in a local container without network" if tool in tools.SANDBOX else "Local only"
         if model:
             target = route(cfg,n)
             exposure = target["provider"]+" ("+target["model"]+") receives objective, instructions, selected excerpts and connected drafts"
         elif tool in tools.PLUGINS:
             exposure = tools.PLUGINS[tool]["url"]+" receives the approved tool argument"
         elif tool in tools.NETWORK:
-            exposure = {"search":"DuckDuckGo receives query. Result pages are visited.","page":"Public page request",
-                        "github":"GitHub receives repository and file paths","prices":"Yahoo Finance receives ticker and dates"}[tool]
+            exposure = {"search":"DuckDuckGo receives the queries. Result pages are visited.","page":"Public page requests",
+                        "github":"GitHub receives repository and file paths","repo":"GitHub receives repository and file paths","prices":"Yahoo Finance receives ticker and dates"}[tool]
         reason = (f"Needs outputs from {', '.join(str(d+1) for d in n['inputs'])}. " if n["inputs"] else "No upstream results required. ") + tools.TOOLS[tool][3]
         tasks.append(dict(reason=reason,external=idx not in done and (tool in tools.NETWORK or (model and route(cfg,n)["provider"]!="Local")),output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model and idx not in done),reused=idx in done,provider=route(cfg,n)["provider"] if model else None,
                           tokens="~200–95,000" if model else "0",seconds="~1–45" if model else "~1–60" if tool in tools.NETWORK else "~0–5"))
@@ -301,7 +308,7 @@ def schedule(c,owner,j,data):
     cfg = json.loads(row["config"])
     cfg.pop("ticket",None)
     auto = data.get("auto") is True
-    if auto and any(n["tool"] in tools.AI|tools.NETWORK for n in json.loads(row["plan"])):
+    if auto and any(n["tool"] in tools.AI|tools.NETWORK|tools.SANDBOX for n in json.loads(row["plan"])):
         raise ValueError("External tools always require approval.")
     c.execute("""INSERT INTO schedules VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(owner,name)
               DO UPDATE SET config=excluded.config,plan=excluded.plan,source=excluded.source,
@@ -384,7 +391,7 @@ def claim():
                 if node["inputs"]:
                     event(c,j,"handoff",i,"Received completed tasks "+", ".join(str(d+1) for d in node["inputs"]))
                 event(c,j,"started",i,f"Attempt {t['attempt']+1}")
-                return (j,i,token,node,cfg,row["source"] if node["tool"] in {"validate","verify","summary","extract","citations"} else "",
+                return (j,i,token,node,cfg,row["source"] if node["tool"] in tools.FILES else "",
                         [json.loads(tasks[d]["result"]) for d in node["inputs"]],t["error"] or "")
 
 
@@ -439,6 +446,11 @@ def work():
             encoded = json.dumps(result,allow_nan=False)
             if len(encoded)>32000000:
                 raise PermissionError("Output too large")
+    except tools.TestsFailed as exc:
+        # Rerunning identical code cannot help. Recovery replans the implementation.
+        error = models.mask(str(exc))[:400]
+    except tools.sandbox.SandboxUnavailable as exc:
+        error = str(exc)[:200]
     except tools.NeedsInput as exc:
         error = "Needs input: "+models.mask(str(exc))[:400]
         clarification = True
@@ -451,7 +463,8 @@ def work():
         if node["tool"] in tools.NETWORK:
             error = {"search":"Search unavailable. Supply a readable public HTTPS page in a new plan.",
                      "prices":"Price history unavailable. Check exchange ticker, dates and provider access.",
-                     "github":"Repository unavailable. Check its public URL and GitHub limits."}.get(node["tool"],"Source unavailable or unsupported.")
+                     "github":"Repository unavailable. Check its public URL and GitHub limits.",
+                     "repo":"Repository unavailable. Check its public URL and GitHub limits."}.get(node["tool"],"Source unavailable or unsupported.")
         else:
             error = models.mask(str(exc))[:150] if type(exc)==ValueError else "Invalid provider response"
         retry = True

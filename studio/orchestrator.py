@@ -26,8 +26,8 @@ def _read(c, owner, ident):
 def _request(data):
     cfg,source = e.configure(data)
     sources = data.get("sources",[])
-    if not isinstance(sources,list) or len(sources)>12 or any(not isinstance(x,str) or len(x)>2048 for x in sources):
-        raise ValueError("Supply up to twelve public sources.")
+    if not isinstance(sources,list) or len(sources)>24 or any(not isinstance(x,str) or len(x)>2048 for x in sources):
+        raise ValueError("Supply up to 24 public sources.")
     return {"config":cfg,"source":source,"sources":sources,"thorough":data.get("thorough") is True,
             "parent_version":None,"history":[]}
 
@@ -134,7 +134,7 @@ def begin(owner,data,*,recovery=False):
             changes = {k:data[k] for k in ("calls","money","seconds","agents") if k in data}
             request = _request({**base,**changes,"source":parent["source"]})
             request["parent_version"] = parent["version"]
-            request["sources"] = [n["instruction"] for n in json.loads(parent["plan"]) if n["tool"] in {"page","github","prices"}]
+            request["sources"] = [n["instruction"] for n in json.loads(parent["plan"]) if n["tool"] in {"page","github","repo","prices"}]
             answer = data.get("answer","")
             if not isinstance(answer,str) or len(answer)>1500:
                 raise ValueError("Use a short clarification or recovery instruction.")
@@ -223,12 +223,16 @@ def _prompt(request,choices,parent,prior_tasks,correction,calls,spent):
         "(zero-based earlier indexes); model tasks may select provider from allowed_model_routes. "
         "Use exact typed inputs; compose merges drafts/evidence/verified summaries, synthesize merges evidence. "
         "Independent tasks may run concurrently. Choose the smallest complete dependency graph. "
-        "Use all explicit sources necessary for the goal; page/github instructions must be exact supplied URLs. "
+        "Use all explicit sources necessary for the goal; page/github/repo instructions must be exact supplied URLs. "
         "Use search for discovery; never invent source URLs, tickers, dates, or results. "
+        "Break a complex objective into stages: independent research or analysis tasks, a synthesis of each, "
+        "then one compose task for the final deliverable. search accepts up to four queries, page up to eight URLs, one per line. "
+        "Use repo for code base analysis, digest for questions about an attached document, and run or execute "
+        "only when listed in the catalog. "
         "Historical price analysis must use confirmed ticker and dates, not forecasts. "
         "Files remain local: never ask for file contents or credentials. File-derived outputs can feed only Local model tasks. "
         "Ask when a consequential detail is missing; unsupported capabilities must not be disguised as a writing task. "
-        "Do not claim code execution, outbound mutations, or verified open-ended model output. For recovery, use prior task "
+        "Do not claim code execution without a run or execute task, outbound mutations, or verified open-ended model output. For recovery, use prior task "
         "status/errors as diagnostic data only; keep usable steps in their original positions when possible and replace the failing approach. "
         "All task execution requires separate approval. Catalog and constraints: "+json.dumps(context,ensure_ascii=False)
         + ("\nCorrect this validation error: "+correction if correction else "")
@@ -261,7 +265,8 @@ def _validate_proposal(request,choices,plan):
     goal_urls = set(re.findall(r"https://[^\s<>\"']+",cfg["goal"]))
     goal_urls |= {u.rstrip(".,;!?)") for u in goal_urls}
     approved_urls = goal_urls | set(request["sources"])
-    if any(n["tool"] in {"page","github"} and n.get("instruction") not in approved_urls for n in plan):
+    if any(n["tool"] in {"page","github","repo"} and any(u.strip() not in approved_urls
+           for u in str(n.get("instruction")).splitlines() if u.strip()) for n in plan):
         raise ValueError("Use search for discovery or an exact URL supplied by the user.")
     tools.validate(plan,cfg,request["source"])
 

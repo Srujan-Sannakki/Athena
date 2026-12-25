@@ -245,7 +245,7 @@ Use the network-enabled workspace and supply a public repository or website when
 
 **Example goal:** Write a Python function and tests for its edge cases.
 
-Use the Python + tests option with a configured model. The developer and tester produce source and test files; the reviewer checks their syntax. Generated code is **not executed** on the host. Review it and run it yourself in a suitable isolated environment.
+Use the Python + tests option with a configured model. The developer and tester produce source and test files; the reviewer checks their syntax. Generated code is **not executed** on the host. It runs only if you enable the [container sandbox](docs/STUDIO.md#running-generated-code). Review it and run it yourself in a suitable isolated environment.
 
 [Development workflow →](docs/STUDIO.md#first-runs)
 

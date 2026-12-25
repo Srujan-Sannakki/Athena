@@ -5,7 +5,7 @@ import os
 from . import accounts
 from fastapi import HTTPException
 
-ROLES = {"viewer":{"comment"},"operator":{"comment","create","preview","plan","recover_plan","plan_answer","plan_status","plan_list","plan_abandon","plan_preview","plan_commit","pause","resume","cancel","revise","branch","rate","save","assign"},
+ROLES = {"viewer":{"comment"},"operator":{"comment","create","preview","plan","recover_plan","plan_answer","plan_status","plan_list","plan_abandon","plan_preview","plan_commit","pause","resume","cancel","revise","branch","rate","save","assign","extract"},
          "approver":{"approve","comment","pause","cancel","resume","assign"},"admin":set()}
 
 

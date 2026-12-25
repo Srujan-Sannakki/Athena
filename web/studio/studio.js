@@ -62,19 +62,40 @@ async function openRun(id){planningDraft=null;current=await call("jobs/"+id);vie
 function columns(){
   const first=source.split(/\r?\n/)[0];
   const cols=first.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(s=>s.replace(/^"|"$/g,"").replaceAll('""','"'));
-  $("columns").hidden=!source||cols.length<2||$("flow").value==="notes";
+  $("columns").hidden=!source||cols.length<2||["notes","document"].includes($("flow").value);
   for(const id of ["group","amount"]){
     $(id).replaceChildren(new Option("Choose…",""),...cols.map(s=>new Option(s,s)));
     const match=cols.find(s=>(id==="group"?/^(region|city|state|category)$/i:/^(amt|amount|revenue|sales)$/i).test(s));
     if(match)$(id).value=match
   }
 }
+function base64(buffer){
+  const bytes=new Uint8Array(buffer);let out="";
+  for(let i=0;i<bytes.length;i+=32768)out+=String.fromCharCode(...bytes.subarray(i,i+32768));
+  return btoa(out)
+}
+// Clearing the file input empties its list, so keep the chosen file for sheet changes.
+let upload=null;
+async function loadFile(f,sheet){
+  upload=f;
+  const limit="Choose a CSV, TXT, MD, PDF, XLSX or DOCX file up to 8 MiB.";
+  if(f.size>8388608||!/[.](csv|txt|md|pdf|xlsx|docx)$/i.test(f.name))throw Error(limit);
+  const result=await call("extract",{name:f.name,content:base64(await f.arrayBuffer()),sheet});
+  if(upload!==f)return;
+  source=result.text;sourceName=f.name;columns();
+  $("extraction").hidden=false;
+  $("sheetRow").hidden=!(result.sheets?.length>1);
+  $("sheet").replaceChildren(...(result.sheets||[]).map(s=>new Option(s,s,false,s===result.sheet)));
+  $("extractNotes").textContent=result.notes.join(" ");
+  $("extractPreview").textContent=source.slice(0,4000)+(source.length>4000?"\n…":"")
+}
 $("file").onchange=()=>act(async()=>{
   const f=$("file").files[0];clearSource();if(!f)return columns();
-  if(f.size>5242880||!/[.](csv|txt)$/i.test(f.name))throw Error("Choose a CSV or TXT file up to 5 MiB.");
-  try{source=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer())}catch{throw Error("Save your file in UTF-8 first.")}
-  if(!source.trim()||source.includes("\0")){source="";throw Error("Choose a nonempty UTF-8 text file.")}
-  sourceName=f.name;columns()
+  await loadFile(f)
+});
+$("sheet").onchange=()=>act(async()=>{
+  if(!upload)return;
+  source="";columns();await loadFile(upload,$("sheet").value)
 });
 $("flow").onchange=columns;
 on("sample",()=>{

@@ -28,7 +28,8 @@ def pinned_url(url):
     return httpx.URL(url).copy_with(host=str(addresses[0])), host
 
 
-def read(url):
+def read(url, extra=(), limit=1500000):
+    """Return (final_url, text, mime). Types named in extra are returned as bytes."""
     for _ in range(4):
         target, host = pinned_url(url)
         # Pin the validated address while retaining TLS hostname verification.
@@ -39,14 +40,17 @@ def read(url):
                 url = urljoin(url, response.headers["location"])
                 continue
             mime = response.headers.get("content-type", "").split(";")[0].lower()
-            if response.status_code != 200 or mime not in ("text/html", "text/plain", "text/markdown"):
+            if response.status_code != 200 or mime not in ("text/html", "text/plain", "text/markdown", *extra):
                 raise ValueError(f"{host} returned HTTP {response.status_code} ({mime or 'unknown content type'}).")
             body = bytearray()
             for block in response.iter_bytes(32768):
                 body.extend(block)
-                if len(body) >= 1500000:
+                if mime in extra and len(body) > limit:
+                    raise ValueError("Document exceeds the download limit.")
+                if mime not in extra and len(body) >= 1500000:
+                    del body[1500000:]
                     break
-            return url, body.decode("utf-8", "replace"), mime
+            return url, bytes(body) if mime in extra else body.decode("utf-8", "replace"), mime
     raise ValueError("Too many page redirects.")
 
 
@@ -78,24 +82,23 @@ class Page(HTMLParser):
             self.lines.append(" ".join(data.split()))
 
 
+def search_links(query):
+    failures = []
+    for endpoint in ("https://html.duckduckgo.com/html/", "https://lite.duckduckgo.com/lite/"):
+        try:
+            _, html, _ = read(endpoint + "?" + urlencode({"q": query}))
+            search = Page()
+            search.feed(html)
+            if search.links:
+                return search.links
+            failures.append("no result links")
+        except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+            failures.append(str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
+    raise ValueError("DuckDuckGo search failed (" + ", ".join(failures) + "). Try a direct public URL.")
+
+
 def collect(url, goal):
-    if url:
-        links = [url]
-    else:
-        failures = []
-        for endpoint in ("https://html.duckduckgo.com/html/", "https://lite.duckduckgo.com/lite/"):
-            try:
-                _, html, _ = read(endpoint + "?" + urlencode({"q": goal}))
-                search = Page()
-                search.feed(html)
-                links = search.links[:6]
-                if links:
-                    break
-                failures.append("no result links")
-            except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
-                failures.append(str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
-        else:
-            raise ValueError("DuckDuckGo search failed (" + ", ".join(failures) + "). Try a direct public URL.")
+    links = [url] if url else search_links(goal)[:6]
     pages = []
     for link in links:
         try:
