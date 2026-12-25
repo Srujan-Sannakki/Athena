@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let receipt, catalog, home, current, nodes=[], editing=false, source="", busy=false, drag;
+let receipt, catalog, home, current, nodes=[], editing=false, source="", sourceName="", busy=false, drag, sidebarFingerprint="", refreshSeq=0;
 const api="/studio-api/";
 const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!=null)x.textContent=text;if(cls)x.className=cls;return x};
 function error(message=""){$("error").hidden=!message;$("error").textContent=message;if(message)$("error").scrollIntoView({block:"nearest"})}
@@ -20,18 +20,22 @@ async function call(path,data){
 }
 function view(id){
   sidebar(false);
-  $("pageTitle").textContent={create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue"}[id];
-  $("inbox").classList.toggle("active",id==="queue");
-  $("library").classList.toggle("active",id==="saved");
-  if(id!=="detail")$("runs").querySelector(".active")?.classList.remove("active");
-  for(const k of ["create","editor","detail","saved","queue"])$(k).hidden=k!==id}
+  $("pageTitle").textContent={commandCenter:"Command center",agentDirectory:"Agent directory",create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue"}[id];
+  for(const [nav,page] of [["command","commandCenter"],["directory","agentDirectory"],["new","create"],["inbox","queue"],["library","saved"]]){
+    const active=id===page||(nav==="new"&&id==="editor");$(nav).classList.toggle("active",active);
+    if(active)$(nav).setAttribute("aria-current","page");else $(nav).removeAttribute("aria-current");
+  }
+  if(id!=="detail"){$("runs").querySelector(".active")?.classList.remove("active");sidebarFingerprint=""}
+  for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue"])$(k).hidden=k!==id}
 function start(){$("questionCard").hidden=true;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
 function money(n){return n<0?"Unconfigured":"₹"+(n/100).toFixed(2)}
 function inspect(title,data){$("inspectTitle").textContent=title;$("contents").textContent=typeof data==="string"?data:JSON.stringify(data,null,2);$("inspect").showModal()}
 on("print",()=>window.print());
 on("dismiss",()=>$("inspect").close());
 async function refresh(){
-  const updated=await call("home");
+  const seq=++refreshSeq,updated=await call("home");
+  if(seq!==refreshSeq)return;
+  if($("error").textContent==="Workspace unavailable. Check the server connection.")error();
   if(home && "Notification" in window && Notification.permission==="granted" && localStorage.getItem("athenaNotify")==="yes"){
     const previous=new Map(home.runs.map(r=>[r.id,r.state]));
     for(const r of updated.runs)if(previous.get(r.id)!==r.state && ["pending","blocked","finished"].includes(r.state)){
@@ -39,14 +43,18 @@ async function refresh(){
     }
   }
   home=updated;
-  drawQueue();
+  drawQueue();drawCommand();drawDirectory();
   $("stop").hidden=home.role!=="admin";
   $("role").textContent=home.role+(home.stopped?" · Execution disabled":"");
   $("stop").textContent=home.stopped?"Enable workspace":"Stop all";
-  $("runs").replaceChildren(...home.runs.map(r=>{
+  const fingerprint=JSON.stringify([home.runs,current?.id||null]);
+  if(fingerprint!==sidebarFingerprint){
+    sidebarFingerprint=fingerprint;
+    $("runs").replaceChildren(...home.runs.map(r=>{
     const b=button(r.goal.length>62?r.goal.slice(0,61).trimEnd()+"…":r.goal,()=>openRun(r.id),current?.id===r.id?"active":"");
-    b.dataset.state=r.state;b.append(el("small",r.state+" · v"+r.version));return b
-  }));
+    b.dataset.state=r.state;b.append(el("small",stateLabel(r.state)+" · v"+r.version));return b
+    }));
+  }
   $("stop").prepend(icon(home.stopped?"play":"stop"))
 }
 async function openRun(id){current=await call("jobs/"+id);view("detail");await refresh();render();window.scrollTo(0,0)}
@@ -61,15 +69,15 @@ function columns(){
   }
 }
 $("file").onchange=()=>act(async()=>{
-  clearSource();const f=$("file").files[0];if(!f)return columns();
+  const f=$("file").files[0];clearSource();if(!f)return columns();
   if(f.size>5242880||!/[.](csv|txt)$/i.test(f.name))throw Error("Choose a CSV or TXT file up to 5 MiB.");
   try{source=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer())}catch{throw Error("Save your file in UTF-8 first.")}
   if(!source.trim()||source.includes("\0")){source="";throw Error("Choose a nonempty UTF-8 text file.")}
-  $("flow").value=/\.csv$/i.test(f.name)?"data":"notes";columns()
+  sourceName=f.name;$("flow").value=/\.csv$/i.test(f.name)?"data":"notes";columns()
 });
 $("flow").onchange=columns;
 on("sample",()=>{
-  start();clearSource();$("file").value="";source="Region,Amount\nWest,10\nEast,5\nWest,7\nEast,\n";
+  start();clearSource();$("file").value="";sourceName="sales.csv";source="Region,Amount\nWest,10\nEast,5\nWest,7\nEast,\n";
   $("goal").value="Total revenue by region, flag unusual values and prepare an investor summary.";
   $("flow").value="data";$("unit").value="INR";$("name").value="sales";columns();$("guide").hidden=false
 });
@@ -191,7 +199,7 @@ function drawGraph(x){
     const node=button((i+1)+" · "+x.plan[i].role,()=>{
       const card=$("graph").children[i];card.scrollIntoView({block:"center"});card.querySelector("button").focus()
     },"vertex "+x.tasks[i].state);
-    node.style.left=left+"px";node.style.top=top+"px";node.append(el("small",x.tasks[i].state));box.append(node)
+    node.style.left=left+"px";node.style.top=top+"px";node.title=x.plan[i].role+" — "+stateLabel(x.tasks[i].state);node.append(el("small",stateLabel(x.tasks[i].state)));box.append(node)
   })
 }
 function render(){
@@ -200,8 +208,21 @@ function render(){
   $("version").textContent=x.state.toUpperCase()+" · V"+x.version+" · "+c.model;
   const finished=x.state==="finished", pending=x.state==="pending";
   const done=x.tasks.filter(t=>t.state==="done").length;
-  $("status").textContent=done+"/"+x.tasks.length+" tasks complete · "+x.calls+"/"+c.calls+" calls · "+money(x.spent)+" reserved of "+money(c.money)+" · "+c.seconds+"s limit";
-  const bar=el("progress");bar.max=x.tasks.length;bar.value=done;bar.setAttribute("aria-label","Completed tasks");$("status").append(bar);
+  const active=x.tasks.filter(t=>t.state==="running").length;
+  const tokenReports=x.tasks.filter(t=>t.usage?.total!=null);
+  const tokens=tokenReports.reduce((total,t)=>total+Number(t.usage.total||0),0);
+  const stats=el("div",null,"detail-metrics");
+  for(const [label,value,sub] of [
+    ["Tasks",done+" / "+x.tasks.length,active+" running"],
+    ["Model calls",x.calls+" / "+c.calls,"Call limit"],
+    ["Reserved budget",money(x.spent),"Limit "+money(c.money)],
+    ["Reported tokens",tokenReports.length?tokens.toLocaleString():"—",tokenReports.length+" tasks reported"]
+  ]){
+    const box=el("div",null,"detail-metric");box.append(el("small",label),el("strong",value),el("small",sub));stats.append(box)
+  }
+  const bar=el("progress");bar.max=x.tasks.length;bar.value=done;bar.setAttribute("aria-label","Completed tasks");
+  $("status").replaceChildren(stats,bar,el("small",stateLabel(x.state)+" · "+c.seconds+"s time limit"));
+  $("graphSummary").textContent=x.plan.length+" agents · "+done+" complete · "+active+" running";
   const buttons=$("controls");buttons.replaceChildren();
   if(pending){
     const consent=[];
@@ -228,7 +249,7 @@ function render(){
   $("graph").replaceChildren();
   x.tasks.forEach((t,i)=>{
     const n=x.plan[i],box=el("div",null,"task "+t.state);
-    const head=el("div",null,"head");head.append(el("b",(i+1)+". "+n.role),el("span",t.state,"pill"));
+    const head=el("div",null,"head");head.append(el("b",(i+1)+". "+n.role),el("span",stateLabel(t.state),"pill"));
     box.append(head,el("small",n.tool+" · "+(n.inputs.length?"After "+n.inputs.map(k=>k+1).join(" + "):"Independent")+" → "+x.estimate.tasks[i].output),el("p",n.instruction));
     if(t.error||t.check)box.append(el("p",t.error||t.check,t.error?"danger":"quiet"));
     box.append(el("small","Attempts "+t.attempt+" · Reserved "+money(t.reserved)+" · Tokens "+(t.usage.total??"—")+(t.confidence?" · "+t.confidence:"")));
@@ -270,7 +291,7 @@ function render(){
     }
     const a=el("a",x.tasks.some(t=>t.files.includes("totals.csv"))?"Download ZIP with Excel, CSV and checks":"Download ZIP and checks","button primary");a.href=api+"jobs/"+x.id+"/download";delivery.append(a)
   }
-  $("feed").replaceChildren(...x.events.map(v=>el("li",new Date(v.at*1000).toLocaleTimeString()+" · "+(v.idx===null?"":"Task "+(v.idx+1)+" · ")+v.kind+" "+v.info)));
+  drawEvents(x);
   $("comments").replaceChildren(...x.comments.map(t=>el("p",t.author+(t.assignee?" → "+t.assignee:"")+" · "+t.body)));
   $("comments").append(button("Comment",()=>{const body=prompt("Workspace comment");if(body)return change("comment",{body})}),button("Hand off",()=>{const assignee=prompt("Colleague name");if(assignee)return change("assign",{assignee,body:prompt("Question or blocker")||"Please review"})}));
   const scheduled=home.schedules.find(s=>s.name===x.id);
@@ -293,7 +314,8 @@ function render(){
     const rating=Number(prompt("Rating from 1 to 5",x.rating||5));if(rating)return change("rate",{rating,note:prompt("Feedback",x.note||"")||""})
   }))
 }
-on("new",()=>{start();clearSource();$("checks").value="";$("goal").value="";$("name").value="deliverable";$("goal").focus()});
+function newObjective(){start();clearSource();$("checks").value="";$("goal").value="";$("name").value="deliverable";$("goal").focus()}
+on("new",newObjective);
 on("join",async()=>{const token=prompt("Workspace token");if(token){await call("join",{token});changeAccount()}});
 function notifyLabel(){
   $("notify").replaceChildren(icon("bell"),localStorage.getItem("athenaNotify")==="yes"?"Mute notifications":"Enable notifications")
@@ -314,7 +336,8 @@ function drawQueue(){
   $("upcoming").replaceChildren(...home.schedules.map(s=>button(new Date(s.due*1000).toLocaleString()+(s.interval?" · Weekly":" · Once")+" — "+(home.runs.find(r=>r.id===s.name)?.goal||"Source run"),()=>openRun(s.name))));
   if(!home.schedules.length)$("upcoming").append(el("p","No scheduled runs."));
 }
-on("inbox",async()=>{current=null;view("queue");window.scrollTo(0,0);await refresh()});
+async function openQueue(){current=null;view("queue");window.scrollTo(0,0);await refresh()}
+on("inbox",openQueue);
 on("appendReply",()=>{
   if(!$("reply").value.trim())throw Error("Enter an answer first.");
   const text=$("goal").value+"\n"+$("question").textContent+"\n"+$("reply").value.trim();
@@ -347,7 +370,7 @@ async function library(){
 on("store",async()=>{await call("save",{kind:"memory",name:$("prefName").value,value:$("pref").value});await library()});
 on("library",library);
 function providerInfo(){$("providerInfo").textContent=catalog.models[$("provider").value]+" · Local requires Ollama. Gemini assumes a free-tier key unless a reservation is configured. Reservations are estimates, not invoices."}
-initInterface();
+initInterface();initCommand();
 act(async()=>{
   try{catalog=await call("session")}catch{
     $("gate").hidden=false;$("loginForm").textContent="Studio is unavailable. Restart the server and reload this page.";return
@@ -370,7 +393,7 @@ act(async()=>{
   }
   const Voice=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(Voice){$("voice").hidden=false;on("voice",()=>{if(!confirm("Your browser may send speech to its recognition provider. Continue?"))return;const v=new Voice();v.lang=prompt("Language code, e.g. en-IN or hi-IN","en-IN")||"en-IN";v.onresult=e=>{$("goal").value+=e.results[0][0].transcript;syncForm()};v.start()})}
-  await refresh()
+  view("commandCenter");await refresh()
 });
 setInterval(async()=>{
   if(busy||!current||$("detail").hidden||!["running","ready","paused"].includes(current.state))return;
@@ -383,5 +406,13 @@ setInterval(async()=>{
 
 setInterval(async()=>{
   if(!catalog?.signed||busy||!home)return;
+  if($("commandCenter").hidden&&$("agentDirectory").hidden)return;
+  try{await refresh()}catch{
+    $("refreshStatus").textContent="Connection interrupted";$("refreshStatus").classList.add("disconnected");
+    error("Workspace unavailable. Check the server connection.")
+  }
+},5000);
+setInterval(async()=>{
+  if(!catalog?.signed||busy||!home||!$("commandCenter").hidden||!$("agentDirectory").hidden)return;
   try{await refresh()}catch{error("Workspace unavailable. Check the server connection.")}
 },15000);

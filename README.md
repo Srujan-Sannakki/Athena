@@ -6,7 +6,7 @@
 
 <p align="center">
   A goal-driven AI orchestration workspace for building agent teams,<br>
-  approving their work, inspecting their decisions and checking their results.
+  approving their work, inspecting task records and checking their results.
 </p>
 
 <p align="center">
@@ -60,7 +60,7 @@ bash start-studio.sh --offline
 **[Open Athena Studio ↗](http://127.0.0.1:8010/)** after the server starts.
 
 1. Create a local account.
-2. Select **Try a guided example** → **Preview plan**.
+2. In Command center, select **New objective** → **Try a guided example** → **Preview plan**.
 3. Inspect the team, then select **Create run** → **Approve version 1**.
 4. Open **Deliverables** after the five tasks finish.
 
@@ -107,6 +107,17 @@ Studio supports local email-and-password accounts. Email is used as a local user
 The original dashboard can be launched separately with `bash start-mac.sh` on port 8000. Keep the service bound to loopback and use one launcher at a time.
 
 </details>
+
+## Command center
+
+Studio opens to a workspace overview backed by your saved runs. Monitor active
+work, pending reviews and completed runs, search by objective, inspect task
+performance, and explore the enabled tool catalog in Agent directory. Select an
+individual run to view its dependency graph, budget reservations, recorded
+token usage, task checkpoints and execution log. Dark and light themes are
+available in the header.
+
+[Studio guide →](docs/STUDIO.md#command-center)
 
 ## Interactive walkthrough
 

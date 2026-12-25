@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Introduced the Athena Command Center with live workspace run counts, search and filters, a searchable agent directory, tool performance, run details and light/dark themes. Fixed file attachment selection.
+
 - Grouped shared planning, agent coordination, monitoring and source readers under `core/`. Python imports such as `import goals` now use `from core import goals`. The launch commands are unchanged.
 - Moved the [Studio guide](docs/STUDIO.md), [user stories](docs/STORIES.md) and [original dashboard manual](docs/legacy.md) into the documentation directory.
 - Added [sample walkthroughs](examples/README.md) and a common check command.

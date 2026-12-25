@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Athena Studio</title><link rel="stylesheet" href="studio.css"><script defer src="interface.js"></script><script defer src="login.js"></script><script defer src="studio.js"></script>
+<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><script defer src="interface.js"></script><script defer src="login.js"></script><script defer src="command.js"></script><script defer src="studio.js"></script>
 </head>
 <body>
 <div id="gate" hidden>
@@ -24,19 +24,46 @@
 <button id="scrim" aria-label="Close navigation" hidden></button>
 <aside id="sidebar">
   <div class="brand"><svg width="36" height="38" viewBox="0 0 40 42" aria-hidden="true"><path fill="#739eff" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/><path fill="#b9d3ff" d="M20 1 0 38 10 34 24 9Z"/><path fill="#fff" d="m19 23 6 11-10-4Z"/></svg>Athena <span>Studio</span><button id="closeMenu" aria-label="Close sidebar" data-icon="x"></button></div>
-  <nav><button id="new" data-icon="plus">New objective</button><button id="inbox" data-icon="inbox">Review queue <span id="waiting">0</span></button><button id="library" data-icon="library">Library</button><button id="join" hidden data-icon="users">Join workspace</button></nav>
+  <nav aria-label="Workspace navigation"><button id="command" data-icon="dashboard">Command center</button><button id="new" data-icon="plus">New objective</button><button id="inbox" data-icon="inbox">Review queue <span id="waiting">0</span></button><button id="directory" data-icon="network">Agent directory</button><button id="library" data-icon="library">Library</button><button id="join" hidden data-icon="users">Join workspace</button></nav>
   <div class="recent"><h2>Recent runs</h2><div id="runs"></div></div>
   <footer><button id="notify" data-icon="bell">Enable notifications</button><button class="danger" id="stop">Stop all</button>
   <button id="logout" data-icon="exit">Sign out</button><div class="profile"><b>A</b><div><span id="accountName">My workspace</span><small id="role"></small></div></div></footer>
 </aside>
 <main>
-<header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">New objective</strong><span class="online">Local workspace</span><button id="help" aria-label="Studio guide" data-icon="help"></button></header>
+<header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">Command center</strong><span class="online">Local workspace</span><button id="theme" aria-label="Switch to light theme" title="Switch theme" data-icon="sun"></button><button id="help" aria-label="Studio guide" data-icon="help"></button></header>
 <article>
 <div role="alert" id="error" hidden></div>
-<section id="create">
+<section id="commandCenter" hidden>
+<div class="page-intro">
+ <div><h1>Command center</h1><p>Coordinate your agents, review decisions and track every run.</p></div>
+ <button class="primary" id="commandNew" data-icon="plus">New objective</button>
+</div>
+<div class="command-metrics" id="commandMetrics" aria-label="Run totals"></div>
+<div class="command-layout">
+ <div class="command-panel">
+  <div class="panel-heading"><div><h2>Run activity</h2><p>All runs in this workspace</p></div><span id="refreshStatus" role="status" class="live-label">Connecting</span></div>
+  <div class="run-filters"><label class="sr" for="runSearch">Search runs</label><div class="search-control"><span data-icon="search"></span><input id="runSearch" placeholder="Search objectives…" type="search" autocomplete="off"></div><label class="sr" for="runFilter">Filter runs</label><select id="runFilter"><option value="all">All states</option><option value="active">Active</option><option value="review">Needs review</option><option value="finished">Completed</option><option value="cancelled">Cancelled</option></select></div>
+  <div class="run-table" id="commandRuns" aria-label="Filtered runs"></div>
+ </div>
+ <div class="command-stack">
+  <div class="command-panel"><div class="panel-heading"><div><h2>Workspace health</h2><p>Current configuration</p></div><span data-icon="pulse" class="panel-icon"></span></div><div id="workspaceHealth"></div></div>
+  <div class="command-panel"><div class="panel-heading"><div><h2>Run distribution</h2><p>Current workspace history</p></div><span data-icon="data" class="panel-icon"></span></div><div id="runDistribution"></div></div>
+ </div>
+</div>
+<div class="command-layout secondary-layout">
+ <div class="command-panel"><div class="panel-heading"><div><h2>Tool performance</h2><p>Recorded task completions</p></div><button id="openDirectory" data-icon="arrow" class="text-action">All tools</button></div><div id="commandTools"></div></div>
+ <div class="command-panel"><div class="panel-heading"><div><h2>Review queue</h2><p>Runs requiring your attention</p></div><button id="openQueue" data-icon="arrow" class="text-action">Open</button></div><div id="commandReview"></div></div>
+</div>
+</section>
+<section id="agentDirectory" hidden>
+<div class="page-intro"><div><h1>Agent directory</h1><p>Explore the tools and roles Athena can assign to your team.</p></div><button id="buildCustom" class="primary" data-icon="plus">Build a team</button></div>
+<div class="directory-toolbar"><div class="search-control"><span data-icon="search"></span><label class="sr" for="toolSearch">Search tools</label><input id="toolSearch" type="search" placeholder="Search roles, tools, or output types…" autocomplete="off"></div><span id="toolCount"></span></div>
+<div id="directoryGrid"></div>
+</section>
+<section id="create" hidden>
 <div class="hero">
-<h1>What would you like<br>to <em>accomplish?</em></h1>
-<p>Describe your goal. Athena will help you plan the work.</p>
+<h1>New objective</h1>
+<p>Describe the outcome, then build and approve your agent team.</p>
 </div>
 <div class="card composer">
 <label for="goal" class="sr">Your objective</label>
@@ -81,7 +108,7 @@
 <p class="retention">Runs expire after 30 days. Download any files you want to keep.</p>
 </section>
 <section id="editor" hidden>
-<div class="eyebrow">02 &nbsp; / &nbsp; TEAM DESIGN</div><h2 id="editorTitle">Edit the plan</h2>
+<h2 id="editorTitle">Edit the plan</h2>
 <p>Drag tasks into order or use the arrows. Enter upstream task numbers separated by commas. Dependencies must point to earlier tasks. Local tools use fixed checks. Edit their settings on the objective form.</p>
 <div id="nodes"></div><div class="row"><select aria-label="Add tool" id="addTool"></select><button id="add">+ Add task</button><button id="simulate">Check plan</button><button id="save">Save template</button></div>
 <div id="estimate"></div>
@@ -95,9 +122,11 @@
 <div id="resolution" hidden class="card"></div>
 <div id="delivery"></div>
 <div id="overview"></div>
-<h2>Team activity</h2><div id="diagram" aria-label="Dependency graph"></div><div id="graph"></div>
+<div class="section-heading"><h2>Agent orchestration</h2><span id="graphSummary" class="muted"></span></div>
+<div class="graph-panel"><div class="graph-toolbar"><span data-icon="network">Dependency graph</span><div class="graph-legend"><span class="legend-dot waiting">Waiting</span><span class="legend-dot running">Running</span><span class="legend-dot done">Complete</span><span class="legend-dot failed">Failed</span></div></div><div id="diagram" aria-label="Dependency graph"></div></div>
+<h2>Agent activity</h2><div id="graph"></div>
 
-<details open><summary>Event log</summary><ol id="feed"></ol></details>
+<details open><summary>Execution log</summary><div class="event-controls"><label for="eventFilter">Filter events</label><select id="eventFilter"><option value="all">All events</option><option value="run">Run events</option><option value="task">Task events</option></select><small id="eventCount"></small></div><ol id="feed"></ol></details>
 <h2>Team notes</h2><div id="comments"></div><div id="feedback" class="row"></div>
 </section>
 <section id="queue" hidden>

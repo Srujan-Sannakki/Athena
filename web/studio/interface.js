@@ -1,5 +1,16 @@
 "use strict";
 const paths={
+ dashboard:"M3 3h8v8H3zM14 3h7v5h-7zM14 11h7v10h-7zM3 14h8v7H3z",
+ network:"M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3",
+ search:"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5",
+ pulse:"M2 12h5l3-8 4 16 3-8h5",
+ check:"m5 12 4 4L19 6",
+ clock:"M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20M12 6v6l4 2",
+ database:"M4 6c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3zM4 6v12c0 2 3.6 3 8 3s8-1 8-3V6M4 12c0 2 3.6 3 8 3s8-1 8-3",
+ sun:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2",
+ moon:"M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z",
+ box:"M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
+
  inbox:"M3 14l4-10h10l4 10v6H3zM3 14h5l2 3h4l2-3h5",
  exit:"M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5",
  plus:"M5 12h14M12 5v14",x:"m6 6 12 12M18 6 6 18",menu:"M3 6h18M3 12h18M3 18h18",
@@ -36,12 +47,12 @@ function starter([flow,label,goal]){
 }
 function clearSource(){
  $("sourceLines").value="";$("evidenceOnly").checked=false;$("sourceOptions").open=false;
- source="";$("file").value="";$("flow").value="auto";$("unit").value="";$("guide").hidden=true;columns()
+ source="";sourceName="";$("file").value="";$("flow").value="auto";$("unit").value="";$("guide").hidden=true;columns()
 }
 function syncForm(){
  $("count").textContent=$("goal").value.length.toLocaleString("en-US")+" / 4,000";
  $("attachment").hidden=!source;
- if(source)$("filename").replaceChildren(icon("file"),$("file").files[0]?.name||"sales.csv");
+ if(source)$("filename").replaceChildren(icon("file"),sourceName||"sales.csv");
  $("modelBadge").textContent=[$("provider").value,$("calls").value+" calls",$("seconds").value+"s"].join(" · ")
 }
 function sidebar(open){

@@ -62,9 +62,25 @@ gives each account access to the installed tools and shared provider quotas.
 Use team mode for an operator-managed list of members. Team mode disables
 personal sign-in. The legacy dashboard has its own independent access rules.
 
+## Command center
+
+After sign-in, Studio opens the Command center. Counts and charts use retained
+workspace runs, not demo data. Select a status card or search the run list to
+find a run. The workspace overview refreshes every five seconds while visible.
+Workspace health displays the configured database, execution switch, model
+provider list and enabled tool count; it is not a live provider connectivity test.
+Tool performance shows completed task records, not a benchmark score or model
+quality measurement. The Agent directory lists enabled tool definitions, their
+expected inputs and output type, with recorded task performance when available.
+
+Open a run to inspect its dependency graph, progress, model call usage,
+reserved budget, reported tokens and filterable execution log. The graph
+links to each task card. Use the theme button in the header to switch between
+dark and light mode. Select **New objective** to design a run.
+
 ## First runs
 
-- Select **Try a guided example**, **Preview plan**, **Create run**, and **Approve version 1**.
+- Select **New objective**, **Try a guided example**, **Preview plan**, **Create run**, and **Approve version 1**.
   Review the files after completion. The sample produces East 5.00 and West 17.00,
   with one excluded record. The workbook has totals and source records.
 - Upload a UTF-8 TXT file with lines such as “Action: Mira will send the draft on Friday.”
