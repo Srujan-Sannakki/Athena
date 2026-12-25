@@ -14,7 +14,25 @@ import sys
 
 
 MAX_INPUT_BYTES = 5 * 1024 * 1024
-AMOUNT = re.compile(r"[+-]?[0-9]{1,12}(?:\.[0-9]{1,2})?")
+AMOUNT = re.compile(r"(?:(?P<sign_before>[+-]?)\s*₹\s*(?P<sign_after>[+-]?)|(?P<sign_plain>[+-]?))(?P<number>[0-9]+(?:,[0-9]+)*(?:\.[0-9]{1,2})?)")
+WESTERN_GROUPS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+")
+INDIAN_GROUPS = re.compile(r"[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3}")
+
+
+def normalize_amount(value: str, line: int) -> str:
+    """Accept explicit Western/Indian grouping and an optional rupee prefix."""
+    if not value:
+        return ""
+    match = AMOUNT.fullmatch(value)
+    if match and not (match["sign_before"] and match["sign_after"]):
+        whole, dot, fraction = match["number"].partition(".")
+        grouping = "," not in whole or WESTERN_GROUPS.fullmatch(whole) or INDIAN_GROUPS.fullmatch(whole)
+        digits = whole.replace(",","")
+        if grouping and len(digits)<=12:
+            sign = match["sign_before"] or match["sign_after"] or match["sign_plain"] or ""
+            return sign+digits+dot+fraction
+    raise ValueError(f"Line {line}: ambiguous or invalid amount. Use up to 12 whole digits, "
+                     "a dot for up to two decimals, and valid thousands grouping (1,234 or 1,23,456).")
 
 
 @dataclass(frozen=True)
@@ -50,12 +68,7 @@ def read_rows(raw: bytes, columns: tuple[str, str] | None = None) -> list[tuple[
         amount = fields[amount_column].strip()
         if not region:
             raise ValueError(f"Line {reader.line_num} is missing a value for {group}.")
-        if amount and not AMOUNT.fullmatch(amount):
-            raise ValueError(
-                f"Line {reader.line_num} needs an amount with up to 12 whole digits "
-                "and two decimal places."
-            )
-        rows.append((region, amount))
+        rows.append((region, normalize_amount(amount,reader.line_num)))
     return rows
 
 

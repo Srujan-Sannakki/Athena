@@ -154,6 +154,30 @@ class RegressionTests(unittest.TestCase):
                 model.assert_not_called()
                 self.assertEqual(self.status(job)["state"],"blocked")
 
+    def test_csv_currency_and_valid_thousands_separators(self):
+        import json
+        from athena import read_rows, calculate, verify
+        raw = 'region,amount\nEast,"₹1,234.56"\nEast,"12,34,567.89"\nWest,"-₹ 1,000"\nWest,"₹ +2,000.10"\nWest,\n'
+        result = calculate(read_rows(raw.encode()))
+        self.assertEqual(result.totals,(("East",123580245),("West",100010)))
+        self.assertEqual(verify(raw.encode(),result),())
+        job = self.create(flow="data",goal="Sum amounts",group="region",amount="amount",unit="INR",source=raw)
+        self.assertEqual(self.finish(job)["state"],"finished")
+        with engine.db(read=True) as c:
+            files = json.loads(c.execute("SELECT result FROM tasks WHERE job=? AND idx=4",(job["id"],)).fetchone()["result"])["files"]
+        self.assertIn("East,1235802.45",files["totals.csv"])
+        self.assertIn("West,1000.10",files["totals.csv"])
+
+    def test_csv_ambiguous_amounts_rejected_clearly(self):
+        from athena import read_rows
+        import csv,io
+        for value in ("1,23","1.234,56","1,234,56","1 234","₹₹100","₹","1,000.123","1,234,5678"):
+            with self.subTest(value=value):
+                stream=io.StringIO()
+                csv.writer(stream).writerows([["region","amount"],["East",value]])
+                with self.assertRaisesRegex(ValueError,"Line 2.*(ambiguous|invalid) amount"):
+                    read_rows(stream.getvalue().encode())
+
 
 if os.getenv("ATHENA_TEST_DATABASE_URL"):
     from tests.test_storage import isolated_postgres
