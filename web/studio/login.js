@@ -15,8 +15,11 @@ function loginScreen(catalog, unavailable=false){
   gate.onpointermove=event=>{
     if(reduced.matches||!depth.matches)return;
     const bounds=gate.getBoundingClientRect();
-    gate.style.setProperty("--scene-x",((event.clientX-bounds.left)/bounds.width*16-8).toFixed(2)+"px");
-    gate.style.setProperty("--scene-y",((event.clientY-bounds.top)/bounds.height*16-8).toFixed(2)+"px");
+    const x=(event.clientX-bounds.left)/bounds.width*16-8;
+    const y=(event.clientY-bounds.top)/bounds.height*16-8;
+    const scale=Math.min(1,8/(Math.hypot(x,y)||1));
+    gate.style.setProperty("--scene-x",(x*scale).toFixed(2)+"px");
+    gate.style.setProperty("--scene-y",(y*scale).toFixed(2)+"px");
   };
   gate.onpointerleave=()=>{
     gate.style.setProperty("--scene-x","0px");gate.style.setProperty("--scene-y","0px")
