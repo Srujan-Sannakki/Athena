@@ -55,6 +55,65 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(models.mask("2026-01-01 9876543210 2026-12-24"),
                          "2026-01-01 [number] 2026-12-24")
 
+    def test_crashed_task_reclaimed_within_45_seconds(self):
+        start = time.time()
+        with patch.object(engine, "time", return_value=start) as clock:
+            job = self.create(seconds=120)
+            first = engine.claim()
+            self.assertEqual(self.status(job)["tasks"][0]["lease"], start + 30)
+            clock.return_value = start + 31
+            second = engine.claim()
+            self.assertIsNotNone(second)
+            self.assertEqual(first[:2], second[:2])
+            self.assertNotEqual(first[2], second[2])
+            self.assertEqual(self.status(job)["tasks"][0]["attempt"], 2)
+
+    def test_expired_lease_cannot_publish_result(self):
+        start = time.time()
+        with patch.object(engine, "time", return_value=start) as clock:
+            job = self.create(seconds=120)
+            def stale(*args):
+                clock.return_value = start + 31
+                return {"check": "stale result"}
+            with patch.object(tools, "perform", side_effect=stale):
+                self.assertTrue(engine.work())
+            with engine.db(read=True) as c:
+                self.assertIsNone(c.execute("SELECT result FROM tasks WHERE job=? AND idx=0",(job["id"],)).fetchone()["result"])
+            self.assertEqual(engine.claim()[1], 0)
+
+    def test_healthy_long_task_renews_and_never_dispatches_twice(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        start = time.time()
+        now = [start]
+        entered, release = threading.Event(), threading.Event()
+        def long_task(*args):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("test did not release worker")
+            return {"check":"completed", "items":[]}
+        with patch.object(engine,"time",side_effect=lambda:now[0]), patch.object(
+                engine,"LEASE_RENEW_SECONDS",.02,create=True), patch.object(
+                tools,"perform",side_effect=long_task), ThreadPoolExecutor(max_workers=1) as pool:
+            job = self.create(seconds=120)
+            future = pool.submit(engine.work)
+            try:
+                self.assertTrue(entered.wait(2))
+                for elapsed in (10,20,30,40):
+                    now[0] = start + elapsed
+                    limit = time.monotonic() + 1.5
+                    while time.monotonic() < limit:
+                        if self.status(job)["tasks"][0]["lease"] == now[0] + 30:
+                            break
+                        time.sleep(.015)
+                    self.assertEqual(self.status(job)["tasks"][0]["lease"], now[0]+30)
+                    self.assertIsNone(engine.claim())
+                self.assertEqual(self.status(job)["tasks"][0]["attempt"],1)
+            finally:
+                release.set()
+            self.assertTrue(future.result(3))
+            self.assertEqual(self.status(job)["tasks"][0]["state"],"done")
+
 
 if os.getenv("ATHENA_TEST_DATABASE_URL"):
     from tests.test_storage import isolated_postgres

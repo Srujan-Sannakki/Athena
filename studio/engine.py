@@ -1,4 +1,5 @@
 """Single-host durable task queue. Transactions never span an external request."""
+from contextlib import contextmanager
 from hashlib import sha256
 import csv
 import json
@@ -6,6 +7,7 @@ import os
 from pathlib import Path
 import re
 from time import time
+from threading import Event, Thread
 from uuid import uuid4
 import httpx
 from . import models, tools, storage
@@ -13,6 +15,8 @@ from . import models, tools, storage
 DB = Path(os.getenv("ATHENA_STUDIO_DB",Path(__file__).resolve().parents[1]/".athena-studio.sqlite3"))
 LIVE = {"ready","running","paused","pending"}
 TERMINAL = {"finished","cancelled","blocked"}
+LEASE_SECONDS = 30
+LEASE_RENEW_SECONDS = 10
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT UNIQUE NOT NULL,salt BLOB,verifier BLOB);
 CREATE TABLE IF NOT EXISTS logins(digest TEXT PRIMARY KEY,owner TEXT REFERENCES accounts(owner) ON DELETE CASCADE,expires REAL);
@@ -370,12 +374,44 @@ def claim():
                 c.execute("UPDATE jobs SET state='running',calls=calls+?,spent=spent+? WHERE id=?",
                           (int(is_ai),cfg["rate"] if is_ai else 0,j))
                 c.execute("""UPDATE tasks SET state='running',attempt=attempt+1,started=?,lease=?,token=?
-                             WHERE job=? AND idx=?""",(now,now+180,token,j,i))
+                             WHERE job=? AND idx=?""",(now,now+LEASE_SECONDS,token,j,i))
                 if node["inputs"]:
                     event(c,j,"handoff",i,"Received completed tasks "+", ".join(str(d+1) for d in node["inputs"]))
                 event(c,j,"started",i,f"Attempt {t['attempt']+1}")
                 return (j,i,token,node,cfg,row["source"] if node["tool"] in {"validate","verify","summary","extract","citations"} else "",
                         [json.loads(tasks[d]["result"]) for d in node["inputs"]],t["error"] or "")
+
+
+def renew_lease(j,i,token):
+    """Renew only a still-live claim; an expired token can never be revived."""
+    with db() as c:
+        now = time()
+        result = c.execute("""UPDATE tasks SET lease=? WHERE job=? AND idx=? AND token=?
+                              AND state='running' AND lease>? AND job IN
+                              (SELECT id FROM jobs WHERE expires>? AND state IN ('running','ready','paused'))""",
+                           (now+LEASE_SECONDS,j,i,token,now,now))
+        return result.rowcount == 1
+
+
+@contextmanager
+def lease_heartbeat(j,i,token):
+    stopped = Event()
+    def heartbeat():
+        while not stopped.wait(LEASE_RENEW_SECONDS):
+            try:
+                if not renew_lease(j,i,token):
+                    return
+            except Exception:
+                # Transient database loss must not extend an expired claim.
+                # The next heartbeat retries; a healthy worker owns only a live token.
+                continue
+    thread = Thread(target=heartbeat,daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stopped.set()
+        thread.join()
 
 
 def work():
@@ -392,10 +428,11 @@ def work():
     retry = False
     clarification = False
     try:
-        result = tools.perform(node,parents,cfg,text,generate)
-        encoded = json.dumps(result,allow_nan=False)
-        if len(encoded)>32000000:
-            raise PermissionError("Output too large")
+        with lease_heartbeat(j,i,token):
+            result = tools.perform(node,parents,cfg,text,generate)
+            encoded = json.dumps(result,allow_nan=False)
+            if len(encoded)>32000000:
+                raise PermissionError("Output too large")
     except tools.NeedsInput as exc:
         error = "Needs input: "+models.mask(str(exc))[:400]
         clarification = True
@@ -419,9 +456,9 @@ def work():
     if node["tool"] in tools.PLUGINS:
         retry = False
     with db() as c:
-        t = c.execute("""SELECT t.attempt,j.deadline,j.expires,j.state AS job_state FROM tasks t JOIN jobs j ON t.job=j.id
+        t = c.execute("""SELECT t.attempt,t.lease,j.deadline,j.expires,j.state AS job_state FROM tasks t JOIN jobs j ON t.job=j.id
                          WHERE job=? AND idx=? AND token=? AND t.state='running'""",(j,i,token)).fetchone()
-        if not t:
+        if not t or t["lease"]<=time():
             return True
         if t["expires"]<=time() or (t["job_state"]!="paused" and t["deadline"]<=time()):
             stop(c,j,"blocked","Time budget exhausted")
