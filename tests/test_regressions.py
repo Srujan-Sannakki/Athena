@@ -178,6 +178,39 @@ class RegressionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"Line 2.*(ambiguous|invalid) amount"):
                     read_rows(stream.getvalue().encode())
 
+    def test_notes_recognize_day_month_due_dates(self):
+        import json
+        job=self.create(source="Action: Mira will send the report by 12 January.")
+        saved=self.finish(job)
+        self.assertEqual(saved["state"],"finished")
+        with engine.db(read=True) as c:
+            files=json.loads(c.execute("SELECT result FROM tasks WHERE job=? AND idx=1",(job["id"],)).fetchone()["result"])["files"]
+        self.assertIn("Due: 12 January",files["actions.md"])
+
+    def test_unmarked_notes_are_exact_quotes_and_review_only(self):
+        import json
+        from hashlib import sha256
+        from core.workflows import extract,check_notes,run_workflow
+        lines=["Meeting opened.","Mira will send the report by 12 January.",
+               "Please draft the agenda.","The previous report was completed."]
+        items=extract(lines)
+        self.assertEqual([x["quote"] for x in items],lines[1:3])
+        self.assertTrue(all(x["review"] for x in items))
+        altered=[dict(items[0],quote="Mira will send a different report."),items[1]]
+        self.assertEqual(check_notes(lines,altered)[0],"needs_review")
+        raw="\n".join(lines).encode()
+        state,outcome=run_workflow(dict(input_bytes=raw,input_sha256=sha256(raw).hexdigest(),specification='{"mode":"document"}'))
+        self.assertEqual(state,"needs_review")
+        self.assertEqual(outcome["actions"],items)
+        job=self.create(source=raw.decode())
+        self.assertEqual(self.finish(job)["state"],"finished")
+        with engine.db(read=True) as c:
+            result=json.loads(c.execute("SELECT result FROM tasks WHERE job=? AND idx=1",(job["id"],)).fetchone()["result"])
+        self.assertEqual(result["confidence"],"Needs review")
+        self.assertIn("> "+lines[1],result["files"]["actions.md"])
+        self.assertIn("Review: Inferred",result["files"]["actions.md"])
+        self.assertNotIn(lines[3],result["files"]["actions.md"])
+
 
 if os.getenv("ATHENA_TEST_DATABASE_URL"):
     from tests.test_storage import isolated_postgres

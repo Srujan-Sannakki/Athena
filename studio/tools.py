@@ -23,7 +23,7 @@ TOOLS = {
     "inspect": ("Anomaly checker", ["rows"], "exceptions", "List blanks and flag values outside 1.5 times the interquartile range."),
     "summary": ("Report writer", ["totals","exceptions"], "report", "Prepare a concise summary and row-level evidence."),
     "verify": ("Verifier", ["report"], "verified", "Independently recompute totals and check the report against the input."),
-    "extract": ("Note taker", [], "actions", "Extract Action and TODO lines, with explicit owners and due dates."),
+    "extract": ("Note taker", [], "actions", "Extract marked or likely action lines; inferred actions require review."),
     "citations": ("Citation checker", ["actions"], "verified", "Compare all quotations and line numbers with the original notes."),
     "develop": ("Developer", [], "python", "Write a complete Python module. Return only Python source."),
     "tests": ("Tester", ["python"], "tests", "Write unittest tests importing solution. Return only Python source."),
@@ -191,15 +191,25 @@ def data_files(totals, issues, rows, cfg):
                 for i,(k,v) in enumerate(rows,1)])}
 
 
+MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+DAY = r"(?:0?[1-9]|[12][0-9]|3[01])"
+DUE_DATE = re.compile(
+    rf"\b(?:by|on)\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|"
+    rf"\d{{4}}-\d\d-\d\d|{DAY}\s+{MONTH}(?:\s+\d{{4}})?|{MONTH}\s+{DAY}(?:,?\s+\d{{4}})?)\b",
+    re.I,
+)
+
+
 def actions_md(items):
     lines = ["# Action list"]
     for item in items:
         action = item["action"]
-        owner = re.search(r"\bowner\s*[:=]\s*([^,;|]+)",action,re.I) or re.match(r"([\w.-]+) will\b",action)
-        due = re.search(r"\bdue\s*[:=]\s*([^,;|]+)",action,re.I) or re.search(
-            r"\b(?:by|on)\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|\d{4}-\d\d-\d\d)\b",action,re.I)
+        owner = re.search(r"\bowner\s*[:=]\s*([^,;|]+)",action,re.I) or re.match(r"([\w.-]+) (?:will|should|must|needs? to|to)\b",action,re.I)
+        due = re.search(r"\bdue\s*[:=]\s*([^,;|]+)",action,re.I) or DUE_DATE.search(action)
         lines += [f"## Source line {item['line']}","> "+item["quote"],
-                  f"Owner: {owner[1].strip() if owner else 'Unknown'} · Due: {due[1].strip() if due else 'Unknown'}"]
+                  f"Owner: {owner[1].strip() if owner and owner[1].lower() not in ('we','i') else 'Unknown'} · Due: {due[1].strip() if due else 'Unknown'}"]
+        if item.get("review"):
+            lines.append("Review: Inferred action — confirm before treating as a commitment.")
     return "\n\n".join(lines)+"\n"
 
 
@@ -231,15 +241,15 @@ def perform(node, parents, cfg, text, generate):
     if tool == "extract":
         items = extract(text.splitlines())
         if not items:
-            raise ValueError("No Action: or TODO: lines. Mark actions in the supplied notes.")
-        return {"items":items,"check":f"{len(items)} marked actions found"}
+            raise ValueError("No marked or likely actions found. Review the supplied notes.")
+        return {"items":items,"check":f"{len(items)} action candidates found; {sum(bool(x.get('review')) for x in items)} need review"}
     if tool == "citations":
         items = parents[0]["items"]
         lines = text.splitlines()
         if check_notes(lines,items)[0]!="verified" or items!=extract(lines):
             raise ValueError("Action list differs from the source.")
-        return {"files":{"actions.md":actions_md(items)},"confidence":"Partly verified",
-                "check":"Marked lines and quotations matched. Confirm inferred owners and dates."}
+        return {"files":{"actions.md":actions_md(items)},"confidence":"Needs review" if any(x.get("review") for x in items) else "Partly verified",
+                "check":"Source lines and quotations matched. Confirm inferred actions, owners and dates."}
     if tool in PLUGINS:
         content = extensions.invoke(tool,arg)
         if not content.strip():

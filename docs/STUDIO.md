@@ -84,8 +84,8 @@ dark and light mode. Select **New objective** to design a run.
   Review the files after completion. The sample produces East 5.00 and West 17.00,
   with one excluded record. The workbook has totals and source records.
 - Upload a UTF-8 TXT file with lines such as “Action: Mira will send the draft on Friday.”
-  or “TODO: Send the draft | Owner: Mira | Due: Friday”. Unmarked text is skipped.
-  An empty action list is blocked. Confirm inferred owners and dates.
+  or “TODO: Send the draft | Owner: Mira | Due: Friday”. Likely actions in unmarked text include exact quotations and are labelled for review.
+  An empty action list is blocked. Confirm inferred actions, owners and dates.
 - Choose **Python + tests** with a model configured. The developer writes solution.py,
   the tester receives the source and writes test_solution.py, and the reviewer checks
   Python syntax. The files are untested. No generated code runs on the host.

@@ -107,7 +107,7 @@ Inputs are UTF-8 CSV files up to 5 MiB. The header contains `region` and `amount
 
 Auto routes CSV files to Data Analysis and TXT files to Document. Choose either mode explicitly to require that file type. Research and Coding are planned.
 
-Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked actions with their original source lines. The check covers exact quotations and line references. Unmarked prose is skipped, and a file without marked tasks goes to review. Gemini is optional for CSV planning and required for Research.
+Try uploading `examples/meeting.txt` with the request **Extract action items**. Review the three steps and approve. The local worker lists marked and likely actions with their original source lines. The check covers exact quotations and line references. Inferred actions are labelled for review; a file with no action candidates goes to review. Gemini is optional for CSV planning and required for Research.
 
 ## Request a multi-step Gemini plan
 

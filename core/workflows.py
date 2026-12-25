@@ -16,6 +16,14 @@ MODES = {
 ACTION = re.compile(r"^\s*(?:[-*]\s*)?(?:action|todo)\s*:\s*(\S.*)$", re.I)
 
 
+# Conservative local candidates, never declarations of a confirmed commitment.
+LIKELY_ACTION = re.compile(
+    r"^(?:(?i:please|need to|follow up|send|draft|submit|prepare|review|schedule|update|check|call|email|share|complete)\b"
+    r"|(?:[A-Z][\w.-]*(?: [A-Z][\w.-]*){0,2}|(?i:we|i))\s+"
+    r"(?i:will|should|must|needs? to|to)\s+(?!(?i:not|never|be)\b)\w+)"
+)
+
+
 def resolve_mode(mode, name, goal, use_model):
     if mode not in MODES:
         raise ValueError("This mode is unavailable.")
@@ -39,19 +47,23 @@ def extract(lines):
         match = ACTION.match(line)
         if match:
             items.append({"line": index, "quote": line, "action": match[1].strip()})
+            continue
+        candidate = re.sub(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?", "", line).strip()
+        if candidate and not candidate.endswith("?") and LIKELY_ACTION.match(candidate):
+            items.append({"line": index, "quote": line, "action": candidate, "review": True})
     return items
 
 
 def check_notes(lines, items):
     if not items:
-        return "needs_review", {"failures": ["No Action: or TODO: lines found. Check the notes."]}
+        return "needs_review", {"failures": ["No marked or likely action lines found. Check the notes."]}
     for item in items:
         number = item["line"]
         if not 1 <= number <= len(lines) or lines[number - 1] != item["quote"]:
             return "needs_review", {"failures": ["An action citation differs from the original notes."]}
-        if item["quote"].split(":", 1)[1].strip() != item["action"]:
-            return "needs_review", {"failures": ["An action differs from its source line."]}
-    return "verified", {"actions": items}
+    if items != extract(lines):
+        return "needs_review", {"failures": ["The action list differs from its source lines."]}
+    return "verified", {"actions": items, "review_required": any(item.get("review") for item in items)}
 
 
 # Each entry specifies a role, its approved operation and the required prior outputs.
@@ -61,9 +73,9 @@ REGISTRY = {
     },
     "document": {
         "Read and number source lines": ((), lambda run: run["input_bytes"].decode("utf-8-sig").splitlines()),
-        "Extract Action: and TODO: entries": (("Read and number source lines",), extract),
+        "Extract marked and likely action entries": (("Read and number source lines",), extract),
         "Check each quotation and line number": (
-            ("Read and number source lines", "Extract Action: and TODO: entries"), check_notes,
+            ("Read and number source lines", "Extract marked and likely action entries"), check_notes,
         ),
     },
 }
@@ -98,4 +110,7 @@ def run_workflow(run):
             value = fn(*(args or (run,)))
             return value if final else ("completed", value)
         jobs[role] = Job(tuple(roles[d] for d in dependencies), name, execute)
-    return AgentManager(jobs).run(lambda m: m["Verifier"])
+    state, outcome = AgentManager(jobs).run(lambda m: m["Verifier"])
+    if state=="verified" and outcome.get("review_required"):
+        return "needs_review", {**outcome,"failures":["Inferred actions require human review; source quotations matched."]}
+    return state,outcome

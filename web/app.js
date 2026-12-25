@@ -149,7 +149,7 @@ function renderRun(run) {
   element("totals").hidden = notes || run.state !== "verified";
   const body = element("totals").tBodies[0];
   body.replaceChildren();
-  element("actions").hidden = !notes || run.state !== "verified";
+  element("actions").hidden = !notes || !Array.isArray(run.outcome?.actions);
   element("actions").replaceChildren();
   const report = element("report");
   report.replaceChildren();
@@ -215,11 +215,11 @@ function renderRun(run) {
       citation.rel = "noopener noreferrer";
       report.append(heading, text, citation);
     }
-  } else if (notes && run.state === "verified") {
-    element("result-summary").textContent = "Source quotations and line numbers checked for marked actions.";
+  } else if (notes && Array.isArray(run.outcome?.actions)) {
+    element("result-summary").textContent = run.outcome.review_required ? "Source quotes matched. Inferred actions need review." : "Source quotations and line numbers checked for marked actions.";
     for (const item of run.outcome.actions) {
       const line = document.createElement("li");
-      line.textContent = `Line ${item.line} · ${item.quote}`;
+      line.textContent = `Line ${item.line} · ${item.quote}${item.review ? " · Needs review (inferred)" : ""}`;
       element("actions").append(line);
     }
   } else if (run.state === "verified") {
@@ -378,8 +378,8 @@ doAction(async () => {
         element("model-option").hidden = notes || !config.gemini;
         if (notes) element("use-model").checked = false;
         document.querySelector(".intake .hint").textContent = notes
-          ? "Use UTF-8 TXT notes. Mark each task with Action: or TODO: at the start of a line."
-          : "CSV for totals or TXT for marked actions. Up to 5 MiB.";
+          ? "Use UTF-8 TXT notes. Mark tasks with Action: or TODO:; likely unmarked actions need review."
+          : "CSV for totals or TXT for action candidates. Up to 5 MiB.";
         element("sample").hidden = notes;
       }
       mode.addEventListener("change", configureMode);
