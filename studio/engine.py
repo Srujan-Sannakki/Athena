@@ -261,9 +261,16 @@ def control(c,owner,j,op,data):
             raise ValueError(issues[0])
         c.execute("UPDATE jobs SET state='ready',deadline=? WHERE id=?",(time()+cfg["seconds"],j))
     elif op=="pause" and state in ("running","ready"):
+        if row["deadline"]<=time():
+            stop(c,j,"blocked","Time budget exhausted")
+            return j
         c.execute("UPDATE jobs SET state='paused' WHERE id=?",(j,))
     elif op=="resume" and state=="paused":
-        c.execute("UPDATE jobs SET state='ready' WHERE id=?",(j,))
+        # The durable pause event records when the active time budget stopped.
+        paused = c.execute("SELECT at FROM events WHERE job=? AND kind='pause' ORDER BY seq DESC LIMIT 1",(j,)).fetchone()
+        if not paused:
+            raise ValueError("Pause record missing. Cannot safely restore the time budget.")
+        c.execute("UPDATE jobs SET state='ready',deadline=deadline+? WHERE id=?",(max(0,time()-paused["at"]),j))
     elif op=="cancel" and state in LIVE:
         stop(c,j,"cancelled","Cancelled by operator")
     else:
@@ -323,6 +330,8 @@ def claim():
         for row in c.execute("""SELECT * FROM jobs WHERE state IN ('ready','running','paused')
             AND owner NOT IN (SELECT owner FROM switches WHERE stopped=1) ORDER BY created""").fetchall():
             j = row["id"]
+            if row["state"]=="paused":
+                continue
             if row["deadline"]<=now:
                 stop(c,j,"blocked","Time budget exhausted")
                 continue
@@ -339,8 +348,6 @@ def claim():
                     event(c,j,"evaluation",info=f"{len(expected)} expected fragments found")
                 c.execute("UPDATE jobs SET state='finished' WHERE id=?",(j,))
                 event(c,j,"finished")
-                continue
-            if row["state"]=="paused":
                 continue
             for t in tasks:
                 i = t["idx"]
@@ -412,11 +419,11 @@ def work():
     if node["tool"] in tools.PLUGINS:
         retry = False
     with db() as c:
-        t = c.execute("""SELECT t.attempt,j.deadline,j.expires FROM tasks t JOIN jobs j ON t.job=j.id
+        t = c.execute("""SELECT t.attempt,j.deadline,j.expires,j.state AS job_state FROM tasks t JOIN jobs j ON t.job=j.id
                          WHERE job=? AND idx=? AND token=? AND t.state='running'""",(j,i,token)).fetchone()
         if not t:
             return True
-        if min(t["deadline"],t["expires"])<=time():
+        if t["expires"]<=time() or (t["job_state"]!="paused" and t["deadline"]<=time()):
             stop(c,j,"blocked","Time budget exhausted")
             return True
         if error:
