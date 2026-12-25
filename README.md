@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/athena.svg" width="100%" alt="Athena — Plan the work. Approve the plan. Check the result.">
+  <img src="docs/assets/athena-banner.png" width="100%" alt="ATHENA — Your goal. Your team. Your control. A Greek goddess sculpture against a purple network of connected nodes.">
 </p>
 
 <h3 align="center">Your goal. Your team. Your control.</h3>
