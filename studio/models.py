@@ -28,11 +28,20 @@ def secret(name):
 def reservation(provider):
     if provider=="Local":
         return 0
-    rate = os.getenv("ATHENA_"+provider.upper()+"_RESERVE_PAISE")
-    value = int(rate) if rate else (0 if provider=="Gemini" else -1)
+    prefix = "ATHENA_"+provider.upper()
+    rate = os.getenv(prefix+"_RESERVE_PAISE")
+    value = int(rate) if rate else -1
     if value < -1 or value>100000:
         raise ValueError("Invalid provider reservation.")
-    return value
+    if value>0:
+        return value
+    return 0 if os.getenv(prefix+"_FREE_TIER")=="1" else -1
+
+
+def cost_authorized(cfg):
+    """Reject unknown or changed prices, including old implicit-free plans."""
+    current = reservation(cfg["provider"])
+    return current>=0 and cfg["rate"]==current
 
 
 def available():

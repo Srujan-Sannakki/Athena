@@ -143,8 +143,10 @@ def begin(owner,data,*,recovery=False):
         else:
             request = _request(data)
         cfg = request["config"]
-        if cfg["provider"] not in models.available() or cfg["rate"]<0:
-            raise ValueError("Planning model credentials or reservation are unavailable.")
+        if not models.cost_authorized(cfg):
+            raise ValueError("Cost unknown or changed. Set a provider reservation or explicitly confirm free tier.")
+        if cfg["provider"] not in models.available():
+            raise ValueError("Planning model credentials are unavailable.")
         if not _choices(cfg,request["source"]):
             raise ValueError("No enabled tools are available for this goal.")
         base_calls,base_spent = (parent["calls"],parent["spent"]) if parent else (0,0)
@@ -206,7 +208,7 @@ def _prompt(request,choices,parent,prior_tasks,correction,calls,spent):
                      {"variadic_inputs":["evidence"]} if k=="synthesize" else {})}
                for k,v in choices.items()}
     routes = {p:cfg["routes"][p] for p in cfg["modelProviders"]
-              if p in models.available() and cfg["routes"][p]["rate"]>=0}
+              if p in models.available() and models.cost_authorized(cfg["routes"][p])}
     context = {"date":date.today().isoformat(),"tool_catalog":catalog,"metadata":metadata,
                "allowed_model_routes":routes,"default_provider":cfg["provider"],"agent_limit":cfg["agents"],
                "total_call_limit":cfg["calls"],"total_reservation_paise":cfg["money"],
@@ -275,7 +277,9 @@ def _generate(owner,ident,expected,correction="",corrections=0):
         parent = _parent(c,owner,row,request)
         choices = _choices(cfg,request["source"])
         calls,spent = _accounting(row,parent)
-        if cfg["provider"] not in models.available() or cfg["rate"]<0 or cfg["model"]!=models.MODELS[cfg["provider"]]:
+        if not models.cost_authorized(cfg):
+            raise ValueError("Cost unknown or changed. Set a provider reservation or explicitly confirm free tier.")
+        if cfg["provider"] not in models.available() or cfg["model"]!=models.MODELS[cfg["provider"]]:
             raise ValueError("Planning model unavailable or changed.")
         if calls>=cfg["calls"] or spent+cfg["rate"]>cfg["money"]:
             c.execute("UPDATE orchestration_sessions SET state='failed',response=?,updated=? WHERE id=?",

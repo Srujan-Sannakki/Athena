@@ -296,7 +296,7 @@ class StudioTests(unittest.TestCase):
         cfg=dict(DATA,provider="Gemini",modelProviders=["Gemini","Local"],calls=3,flow="auto")
         nodes=tools.build("data",cfg["goal"],False)
         nodes.append(dict(role="Integrator",tool="compose",instruction="Combine verified summary",inputs=[len(nodes)-1],provider="Local"))
-        with patch.object(models,"available",return_value=["Gemini","Local"]),patch.object(models,"complete",return_value=(json.dumps(nodes),1,2)) as model:
+        with patch.dict("os.environ",ATHENA_GEMINI_FREE_TIER="1",ATHENA_GEMINI_RESERVE_PAISE=""),patch.object(models,"available",return_value=["Gemini","Local"]),patch.object(models,"complete",return_value=(json.dumps(nodes),1,2)) as model:
             draft=update("a","plan",cfg)
             self.assertEqual(draft["status"],"ready")
             self.assertNotIn("West,10",model.call_args.args[1])

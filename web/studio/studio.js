@@ -29,7 +29,7 @@ function view(id){
   if(id!=="detail"){$("runs").querySelector(".active")?.classList.remove("active");sidebarFingerprint=""}
   for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue"])$(k).hidden=k!==id}
 function start(){$("questionCard").hidden=true;planningDraft=null;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
-function money(n){return n<0?"Unconfigured":"₹"+(n/100).toFixed(2)}
+function money(n){return n<0?"Cost unknown":"₹"+(n/100).toFixed(2)}
 function inspect(title,data){$("inspectTitle").textContent=title;$("contents").textContent=typeof data==="string"?data:JSON.stringify(data,null,2);$("inspect").showModal()}
 on("print",()=>window.print());
 on("dismiss",()=>$("inspect").close());
@@ -98,7 +98,7 @@ function fields(){
 }
 function loadFields(cfg){
   for(const k of ["goal","name","provider","unit","calls","seconds","agents"])if(cfg[k]!=null)$(k).value=cfg[k];
-  $("multiProvider").checked=(cfg.modelProviders||[]).length>1;$("economy").checked=!!cfg.economy;$("checks").value=(cfg.checks||[]).join("\n");$("money").value=cfg.money/100;
+  providerInfo();$("multiProvider").checked=(cfg.modelProviders||[]).length>1;$("economy").checked=!!cfg.economy;$("checks").value=(cfg.checks||[]).join("\n");$("money").value=cfg.money/100;
   for(const x of $("tools").querySelectorAll("input"))x.checked=cfg.allowed.includes(x.value)
 }
 function showEstimate(target,estimate){
@@ -410,7 +410,12 @@ async function library(){
 }
 on("store",async()=>{await call("save",{kind:"memory",name:$("prefName").value,value:$("pref").value});await library()});
 on("library",library);
-function providerInfo(){$("providerInfo").textContent=catalog.models[$("provider").value]+" · Local requires Ollama. Gemini assumes a free-tier key unless a reservation is configured. Reservations are estimates, not invoices."}
+function providerInfo(){
+  const p=$("provider").value, rate=catalog.rates?.[p]??-1, prefix="ATHENA_"+p.toUpperCase();
+  $("providerInfo").textContent=catalog.models[p]+" · "+(p==="Local"?"Local model requires Ollama.":rate<0?
+    "Cost unknown. Set "+prefix+"_RESERVE_PAISE or explicitly confirm free tier with "+prefix+"_FREE_TIER=1, then restart Studio.":
+    rate===0?"Free tier explicitly confirmed.":"Reservation "+money(rate)+" per call.")+" Reservations are estimates, not invoices.";
+}
 initInterface();initCommand();
 act(async()=>{
   try{catalog=await call("session")}catch{

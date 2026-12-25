@@ -12,10 +12,17 @@ for option in "$@"; do
 case "$option" in
   --gemini)
     if [ -z "${GEMINI_API_KEY:-}" ]; then
-      read -rs -p "Gemini free-tier API key (hidden): " GEMINI_API_KEY
+      read -rs -p "Gemini API key (hidden): " GEMINI_API_KEY
       echo
       test -n "$GEMINI_API_KEY"
       export GEMINI_API_KEY
+    fi
+    if [[ "${ATHENA_GEMINI_FREE_TIER:-}" != 1 && ( -z "${ATHENA_GEMINI_RESERVE_PAISE:-}" || "${ATHENA_GEMINI_RESERVE_PAISE:-}" == 0 ) ]]; then
+      if read -r -p "Confirm your Gemini project uses the free tier (y/N): " confirmation && [[ "$confirmation" == [yY] ]]; then
+        export ATHENA_GEMINI_FREE_TIER=1
+      else
+        echo "Gemini cost unknown. Set ATHENA_GEMINI_RESERVE_PAISE or explicitly confirm free tier before model calls."
+      fi
     fi ;;
   --offline) export ATHENA_OFFLINE=1 ;;
   --sqlite) sqlite=1 ;;

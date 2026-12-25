@@ -150,9 +150,9 @@ Run budget values in API requests are integer paise. The operator sets a maximum
 number of calls, elapsed seconds and agents. Each provider call reserves an
 administrator-configured **fixed allowance** in advance, including retries.
 This is an estimate. It cannot cap an external provider invoice. Set conservative
-amounts and enforce billing limits with your provider. Gemini defaults to a
-free-tier assumption. Local assumes zero. OpenAI and Claude are blocked without
-a configured reservation. The time limit includes pauses. Cancellation and
+amounts and enforce billing limits with your provider. Cloud model cost is
+unknown until a positive per-call reservation or explicit free-tier confirmation
+is configured. Local assumes zero. The time limit excludes paused time. Cancellation and
 Stop all invalidate results but cannot recall requests already sent. A crashed
 request can be charged again after its lease expires. Completed checkpoints
 are reused. Keep this service bound to loopback. The bundled legacy server
@@ -163,6 +163,7 @@ has independent access rules and controls. Use standalone Studio for team settin
 | ATHENA_DISABLED_TOOLS | Comma-separated tool IDs disabled at installation |
 | ATHENA_MAX_PAISE | Upper bound on per-run budget, default 100000 |
 | ATHENA_GEMINI_RESERVE_PAISE, ATHENA_OPENAI_RESERVE_PAISE, ATHENA_CLAUDE_RESERVE_PAISE | Fixed reservation per call |
+| ATHENA_GEMINI_FREE_TIER, ATHENA_OPENAI_FREE_TIER, ATHENA_CLAUDE_FREE_TIER | Set to 1 only to explicitly confirm a free tier; positive reservations take precedence |
 | GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY | Server-side provider secrets |
 | ATHENA_KEYCHAIN | On macOS, comma-separated environment variable names to read from the login keychain under service Athena Studio, account equal to the variable name |
 | ATHENA_LOCAL_MODEL | Installed Ollama model on 127.0.0.1 port 11434, default llama3.2 |

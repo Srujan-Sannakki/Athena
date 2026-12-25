@@ -114,6 +114,46 @@ class RegressionTests(unittest.TestCase):
             self.assertTrue(future.result(3))
             self.assertEqual(self.status(job)["tasks"][0]["state"],"done")
 
+    def test_cloud_cost_requires_reservation_or_explicit_free_tier(self):
+        from fastapi.testclient import TestClient
+        from studio.local import app
+        blank = {f"ATHENA_{p}_{suffix}":"" for p in ("GEMINI","OPENAI","CLAUDE")
+                 for suffix in ("RESERVE_PAISE","FREE_TIER")}
+        with patch.dict(os.environ,blank), patch.object(models,"available",return_value=["Local","Gemini","OpenAI","Claude"]):
+            for provider in ("Gemini","OpenAI","Claude"):
+                self.assertEqual(models.reservation(provider),-1,provider)
+            data = dict(flow="writing",goal="Write a draft",provider="Gemini")
+            proposed = update("qa","create",data)
+            self.assertEqual(proposed["estimate"]["cost"],-1)
+            with self.assertRaisesRegex(ValueError,"[Cc]ost unknown"):
+                update("qa","approve",dict(proposed,external=[0]))
+            with patch.object(models,"complete") as model:
+                with self.assertRaisesRegex(ValueError,"[Cc]ost unknown"):
+                    update("qa","plan",dict(data,flow="auto"))
+                model.assert_not_called()
+            with TestClient(app,headers={"x-athena-request":"1"}) as client:
+                client.post("/studio-api/auth/register",json={"email":"qa@example.org","password":"test account password"}).raise_for_status()
+                self.assertEqual(client.get("/studio-api/session").json()["rates"]["Gemini"],-1)
+            with patch.dict(os.environ,ATHENA_GEMINI_RESERVE_PAISE="0"):
+                self.assertEqual(models.reservation("Gemini"),-1)
+            with patch.dict(os.environ,ATHENA_GEMINI_FREE_TIER="1"):
+                self.assertEqual(models.reservation("Gemini"),0)
+                self.assertEqual(update("qa","preview",data)["estimate"]["cost"],0)
+            with patch.dict(os.environ,ATHENA_GEMINI_RESERVE_PAISE="25"):
+                self.assertEqual(models.reservation("Gemini"),25)
+                self.assertEqual(update("qa","preview",data)["estimate"]["cost"],25)
+
+    def test_old_approved_cloud_run_cannot_dispatch_at_unknown_cost(self):
+        with patch.object(models,"available",return_value=["Local","Gemini"]), patch.dict(
+                os.environ,ATHENA_GEMINI_FREE_TIER="1",ATHENA_GEMINI_RESERVE_PAISE=""):
+            data = dict(flow="writing",goal="Write a draft",provider="Gemini")
+            job = update("qa","create",data)
+            update("qa","approve",dict(job,external=[0]))
+            with patch.dict(os.environ,ATHENA_GEMINI_FREE_TIER=""), patch.object(models,"complete") as model:
+                self.assertIsNone(engine.claim())
+                model.assert_not_called()
+                self.assertEqual(self.status(job)["state"],"blocked")
+
 
 if os.getenv("ATHENA_TEST_DATABASE_URL"):
     from tests.test_storage import isolated_postgres

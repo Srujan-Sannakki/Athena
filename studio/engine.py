@@ -159,13 +159,16 @@ def preview(cfg,plan,*,used_calls=None,spent=None,completed=()):
         spent = 0
     pending = [n for i,n in enumerate(plan) if i not in done and n["tool"] in tools.AI]
     count = used_calls + len(pending)
-    rates = [route(cfg,n)["rate"] for n in pending]
+    rates = [target["rate"] if models.cost_authorized(target) else -1
+             for n in pending for target in (route(cfg,n),)]
     cost = spent+sum(rates) if spent>=0 and all(r>=0 for r in rates) else -1
     issues = []
     if any(route(cfg,n)["provider"] not in models.available() or route(cfg,n)["model"]!=models.MODELS[route(cfg,n)["provider"]] for n in pending):
         issues.append("Model credentials unavailable. Configure provider or choose Local.")
-    if count>cfg["calls"] or cost>cfg["money"] or cost<0:
-        issues.append("Call or money limit insufficient, or provider reservation missing.")
+    if cost<0:
+        issues.append("Cost unknown or changed. Set a provider reservation or explicitly confirm free tier, then refresh the plan.")
+    if count>cfg["calls"] or cost>cfg["money"]:
+        issues.append("Call or money limit insufficient.")
     tasks = []
     for idx,n in enumerate(plan):
         tool = n["tool"]
@@ -367,7 +370,10 @@ def claim():
                     break
                 cfg = route(cfg,node)
                 is_ai = node["tool"] in tools.AI
-                if is_ai and (row["calls"]>=cfg["calls"] or cfg["rate"]<0 or row["spent"]+cfg["rate"]>cfg["money"]):
+                if is_ai and not models.cost_authorized(cfg):
+                    stop(c,j,"blocked","Cost unknown or changed. Review provider cost before dispatch.")
+                    break
+                if is_ai and (row["calls"]>=cfg["calls"] or row["spent"]+cfg["rate"]>cfg["money"]):
                     stop(c,j,"blocked","Call or money budget exhausted before dispatch")
                     break
                 token = uuid4().hex

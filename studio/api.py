@@ -52,7 +52,7 @@ def session(request:Request):
         return {"team":team,"signed":False,"previous":not team and accounts.has_previous(request)}
     return {"database":"PostgreSQL" if url() else "SQLite","team":team,"signed":True,"email":identity[1] if identity else "",
             "tools":{k:v for k,v in tools.TOOLS.items() if k in e.allowed()},"providers":models.available(),
-            "models":models.MODELS,"modelTools":sorted(tools.AI),"flows":tools.FLOWS,"localReady":models.local_ready()}
+            "models":models.MODELS,"rates":{p:models.reservation(p) for p in models.available()},"modelTools":sorted(tools.AI),"flows":tools.FLOWS,"localReady":models.local_ready()}
 
 
 def snapshot(c,who,j):
