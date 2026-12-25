@@ -6,8 +6,41 @@ Start on macOS from the Athena directory with **bash start-studio.sh**. Open
 Stop the existing server before restarting on the same port. After dependencies are
 installed the local file jobs work without network access. The older dashboard also
 links to Studio at /studio/ when running the PostgreSQL launcher. Use one launcher
-at a time. Studio uses a separate .athena-studio.sqlite3 database. It does not
-migrate or change existing workflow history.
+at a time.
+
+## PostgreSQL storage
+
+The macOS launchers use Homebrew PostgreSQL 17 and a private local socket in
+`.athena-pg`. Studio stores its data in the `athena_studio` schema. The older
+dashboard keeps its original tables. The signed-in Studio header identifies
+the active database on desktop.
+
+1. Finish or cancel active and paused jobs. Stop both launchers. Keep a backup
+   of your Studio SQLite file and leave the original in the project folder.
+2. Run `bash start-studio.sh`. The first local start imports the existing
+   `.athena-studio.sqlite3` file into an empty Studio schema. The importer
+   checks row counts in one transaction. It refuses to merge populated stores.
+   A successful import is recorded so later starts skip it.
+3. Sign in again. Check your history, downloads, saved items and schedules.
+   Account credentials carry over. Browser sessions expire at migration.
+   Scheduled work can resume when workers start.
+
+The SQLite file stays intact. Running `bash start-studio.sh --sqlite`
+opens that separate snapshot. Changes do not sync between stores. Avoid
+running both copies of a scheduled job.
+
+For an existing PostgreSQL server, export `ATHENA_DATABASE_URL` using a
+private connection string. The database must exist and the role needs
+schema creation rights. To import an existing SQLite file to that server,
+run `.venv/bin/python -m studio.migrate` before starting Studio. External
+connections never trigger an automatic import. Direct Python entry points
+use SQLite when the database URL is unset. PostgreSQL connection failures
+stop startup.
+
+For password recovery with the macOS launcher running, use a second
+terminal in the same folder and run
+`PGHOST="$PWD/.athena-pg" PGPORT=55432 ATHENA_DATABASE_URL=dbname=postgres .venv/bin/python -m studio.accounts`.
+For an external database export the same connection string used at startup.
 
 ## Account and access
 
@@ -97,7 +130,8 @@ has independent access rules and controls. Use standalone Studio for team settin
 | ATHENA_KEYCHAIN | On macOS, comma-separated environment variable names to read from the login keychain under service Athena Studio, account equal to the variable name |
 | ATHENA_LOCAL_MODEL | Installed Ollama model on 127.0.0.1 port 11434, default llama3.2 |
 | ATHENA_OPENAI_MODEL, ATHENA_CLAUDE_MODEL | Model identifiers for your accounts |
-| ATHENA_STUDIO_DB | Override the SQLite path |
+| ATHENA_DATABASE_URL | PostgreSQL connection string |
+| ATHENA_STUDIO_DB | SQLite source or fallback path |
 
 Run records and files are local plaintext. Protect your disk. Sign in again after clearing cookies to reopen an account workspace. Stored
 templates, preferences and branches are separate copies. Raw secrets do not

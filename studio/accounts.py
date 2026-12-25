@@ -1,9 +1,7 @@
 """Local accounts. An email is a login identifier, never proof of mailbox ownership."""
-from contextlib import closing
 import hashlib
 import re
 import secrets
-import sqlite3
 from threading import BoundedSemaphore
 from time import time
 
@@ -40,9 +38,10 @@ def current(request):
     token = request.cookies.get(COOKIE,"")
     if not re.fullmatch("[a-f0-9]{64}",token):
         return None
-    with closing(sqlite3.connect(e.DB)) as c:
-        return c.execute("""SELECT a.owner,a.email FROM logins l JOIN accounts a ON a.owner=l.owner
+    with e.db(read=True) as c:
+        row = c.execute("""SELECT a.owner,a.email FROM logins l JOIN accounts a ON a.owner=l.owner
                             WHERE l.digest=? AND l.expires>?""",(digest(token),time())).fetchone()
+        return (row["owner"],row["email"]) if row else None
 
 
 def previous(request):
@@ -67,7 +66,7 @@ def throttle(request,email):
         c.execute("DELETE FROM attempts WHERE at<?",(now-300,))
         c.execute("DELETE FROM logins WHERE expires<=?",(now,))
         for key,limit in ((digest(email),8),(digest(client),40)):
-            if c.execute("SELECT count(*) FROM attempts WHERE key=?",(key,)).fetchone()[0]>=limit:
+            if c.execute("SELECT count(*) AS total FROM attempts WHERE key=?",(key,)).fetchone()["total"]>=limit:
                 raise HTTPException(429,"Too many attempts. Try again in five minutes.")
             c.execute("INSERT INTO attempts VALUES(?,?)",(key,now))
 
@@ -95,7 +94,7 @@ def authenticate(request,response,action,data):
     token = secrets.token_hex(32)
     with e.db() as c:
         if register:
-            if not c.execute("INSERT OR IGNORE INTO accounts VALUES(?,?,?,?)",
+            if not c.execute("INSERT INTO accounts VALUES(?,?,?,?) ON CONFLICT(email) DO NOTHING",
                              (email,owner,salt,result)).rowcount:
                 raise HTTPException(409,"Account unavailable. Try signing in.")
         elif not c.execute("SELECT 1 FROM accounts WHERE owner=? AND verifier=?",(owner,result)).fetchone():

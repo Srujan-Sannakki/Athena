@@ -356,6 +356,7 @@ act(async()=>{
     $("recover").hidden=catalog.team;
     return loginScreen(catalog)
   }
+  document.querySelector(".online").textContent=catalog.database||"Local workspace";
   $("workspace").hidden=false;notifyLabel();
   $("accountName").textContent=catalog.email||"Team workspace";
   document.querySelector(".profile b").textContent=catalog.email?.[0].toUpperCase()||"A";

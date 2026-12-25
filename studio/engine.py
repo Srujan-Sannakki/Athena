@@ -1,16 +1,14 @@
 """Single-host durable task queue. Transactions never span an external request."""
-from contextlib import contextmanager
 from hashlib import sha256
 import csv
 import json
 import os
 from pathlib import Path
 import re
-import sqlite3
 from time import time
 from uuid import uuid4
 import httpx
-from . import models, tools
+from . import models, tools, storage
 
 DB = Path(os.getenv("ATHENA_STUDIO_DB",Path(__file__).resolve().parents[1]/".athena-studio.sqlite3"))
 LIVE = {"ready","running","paused","pending"}
@@ -29,7 +27,7 @@ CREATE TABLE IF NOT EXISTS library(owner TEXT,kind TEXT,name TEXT,data TEXT,PRIM
 CREATE TABLE IF NOT EXISTS hooks(digest TEXT PRIMARY KEY,owner TEXT,template TEXT);
 CREATE TABLE IF NOT EXISTS planning(id TEXT PRIMARY KEY,owner TEXT,created REAL,rate INTEGER,provider TEXT,goal TEXT);
 CREATE TABLE IF NOT EXISTS comments(job TEXT REFERENCES jobs ON DELETE CASCADE,at REAL,author TEXT,body TEXT,assignee TEXT);
-CREATE TABLE IF NOT EXISTS schedules(owner TEXT,name TEXT,config TEXT,plan TEXT,source TEXT,due REAL,interval INTEGER,auto INTEGER,
+CREATE TABLE IF NOT EXISTS schedules(owner TEXT,name TEXT,config TEXT,plan TEXT,source TEXT,due REAL,"interval" INTEGER,auto INTEGER,
  PRIMARY KEY(owner,name));
 CREATE TABLE IF NOT EXISTS switches(owner TEXT PRIMARY KEY,stopped INTEGER);
 CREATE INDEX IF NOT EXISTS states ON jobs(state,created);
@@ -37,23 +35,12 @@ CREATE INDEX IF NOT EXISTS feed ON events(job,seq);
 """
 
 
-@contextmanager
-def db():
-    con = sqlite3.connect(DB,timeout=10)
-    con.row_factory = sqlite3.Row
-    try:
-        con.execute("PRAGMA foreign_keys=ON")
-        con.execute("BEGIN IMMEDIATE")
-        yield con
-        con.commit()
-    finally:
-        con.close()
+def db(*, read=False):
+    return storage.transaction(DB, read=read)
 
 
 def init():
-    with db() as c:
-        c.executescript(SCHEMA)
-    DB.chmod(0o600)
+    storage.initialize(DB, SCHEMA)
 
 
 def event(c,j,kind,i=None,info=""):
@@ -268,7 +255,9 @@ def schedule(c,owner,j,data):
     auto = data.get("auto") is True
     if auto and any(n["tool"] in tools.AI|tools.NETWORK for n in json.loads(row["plan"])):
         raise ValueError("External tools always require approval.")
-    c.execute("INSERT OR REPLACE INTO schedules VALUES(?,?,?,?,?,?,?,?)",
+    c.execute("""INSERT INTO schedules VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(owner,name)
+              DO UPDATE SET config=excluded.config,plan=excluded.plan,source=excluded.source,
+              due=excluded.due,"interval"=excluded."interval",auto=excluded.auto""",
               (owner,j,json.dumps(cfg),row["plan"],row["source"],due,recurring,int(auto)))
     event(c,j,"scheduled")
 

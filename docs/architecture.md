@@ -2,7 +2,7 @@
 
 [Documentation](README.md) / Architecture
 
-Studio runs in a single FastAPI process. Three background workers share a local SQLite database. The original PostgreSQL dashboard has a separate run store and API.
+Studio runs in a single FastAPI process. Three background workers use the athena_studio schema in PostgreSQL. The original dashboard keeps separate tables in the same database. Studio uses repeatable-read snapshots and a transaction-scoped advisory lock to serialize writes across processes. Tool calls run outside the lock. SQLite remains available via --sqlite.
 
 ## Follow one run
 

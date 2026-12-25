@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-315ce4">
   <img alt="API FastAPI" src="https://img.shields.io/badge/API-FastAPI-087f78">
-  <img alt="Studio SQLite" src="https://img.shields.io/badge/Studio-SQLite-19376a">
+  <img alt="Studio PostgreSQL" src="https://img.shields.io/badge/Studio-PostgreSQL-19376a">
   <img alt="Status in development" src="https://img.shields.io/badge/status-in%20development-7355c7">
 </p>
 
@@ -25,7 +25,7 @@ Give Athena an objective, inspect the proposed team, then approve the work. Each
 
 ## Run your first task
 
-Use Python 3.11 or newer and Bash. The first launch installs dependencies into a local virtual environment. The sample runs without an AI key.
+Use Python 3.11 or newer and Bash. On macOS the launcher uses Homebrew PostgreSQL 17. For other hosts configure `ATHENA_DATABASE_URL` or add `--sqlite`. Read the [migration guide](docs/STUDIO.md#postgresql-storage) before upgrading. The first launch installs dependencies into a local virtual environment. The sample runs without an AI key.
 
 ```bash
 git clone https://github.com/Srujan-Sannakki/Athena.git

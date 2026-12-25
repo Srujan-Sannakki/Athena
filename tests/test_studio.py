@@ -1,4 +1,9 @@
 import io
+import os
+from uuid import uuid4
+import psycopg
+from psycopg import sql
+from studio import storage
 import json
 from pathlib import Path
 import tempfile
@@ -18,6 +23,7 @@ DOC = dict(goal="List actions",flow="notes",source="Meeting\nTODO: Report\nActio
 
 class StudioTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ,ATHENA_DATABASE_URL=""))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         db = patch.object(e,"DB",Path(temp.name)/"db")
@@ -99,7 +105,7 @@ class StudioTests(unittest.TestCase):
             e.work()
         self.assertEqual(self.status(x)["state"],"cancelled")
         with e.db() as c:
-            self.assertEqual(c.execute("SELECT count(*) FROM tasks WHERE result IS NOT NULL").fetchone()[0],0)
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM tasks WHERE result IS NOT NULL").fetchone()["n"],0)
 
     def test_branch(self):
         x = self.create()
@@ -164,7 +170,7 @@ class StudioTests(unittest.TestCase):
         update("a","schedule",dict(x,due=time.time()+120,weekly=True,auto=True))
         with e.db() as c:
             e.fire(c,time.time()+180)
-            j=c.execute("SELECT id FROM jobs WHERE parent=?",(x["id"],)).fetchone()[0]
+            j=c.execute("SELECT id FROM jobs WHERE parent=?",(x["id"],)).fetchone()["id"]
         completed=self.finish({"id":j})
         self.assertEqual(completed["state"],"finished")
         self.assertIn("evaluation",[r["kind"] for r in completed["events"]])
@@ -339,3 +345,67 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(update("a","preview",dict(cfg,evidenceOnly=True))["estimate"]["calls"],0)
         with self.assertRaises(ValueError):
             e.prepare(dict(cfg,sources=["file:///etc/hosts"]))
+
+
+# Exercise the same worker and API contract with a fresh schema per test.
+TEST_DSN = os.getenv("ATHENA_TEST_DATABASE_URL")
+if TEST_DSN:
+    class PostgresStudioTests(StudioTests):
+        def setUp(self):
+            name = "studio_test_" + uuid4().hex
+            self.enterContext(patch.dict(os.environ, ATHENA_DATABASE_URL=TEST_DSN))
+            self.enterContext(patch.object(storage, "SCHEMA_NAME", name))
+            self.addCleanup(self.drop_schema, name)
+            e.init()
+
+        def drop_schema(self, name):
+            with psycopg.connect(TEST_DSN) as pg:
+                pg.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(name)))
+
+        def test_concurrent_claim(self):
+            from concurrent.futures import ThreadPoolExecutor
+            self.create()
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                claims=list(pool.map(lambda _: e.claim(),range(4)))
+            self.assertEqual(sum(result is not None for result in claims),1)
+
+        def test_migrate_and_reopen(self):
+            from fastapi.testclient import TestClient
+            from studio.local import app
+            from studio.migrate import migrate
+            headers={"X-Athena-Request":"1"}
+            temp=self.enterContext(tempfile.TemporaryDirectory())
+            self.enterContext(patch.object(e,"DB",Path(temp)/"source.sqlite3"))
+            with patch.dict(os.environ,ATHENA_DATABASE_URL=""):
+                with TestClient(app,headers=headers) as c:
+                    c.post("/studio-api/auth/register",json=LOGIN).raise_for_status()
+                    c.post("/studio-api/save",json=dict(kind="memory",name="tone",value="brief")).raise_for_status()
+                    job=c.post("/studio-api/create",json=DOC).json()
+                    cookie=c.cookies["athena_login"]
+                with e.db() as db:
+                    owner=db.execute("SELECT owner FROM accounts").fetchone()["owner"]
+                update(owner,"approve",job)
+                while e.work():
+                    pass
+            insert=storage.Postgres.executemany
+            def interrupt(pg,statement,rows):
+                if '"jobs"' in statement:
+                    raise ValueError("simulated interruption after copying accounts")
+                insert(pg,statement,rows)
+            with patch("studio.storage.Postgres.executemany",new=interrupt):
+                with self.assertRaises(ValueError):
+                    migrate()
+            self.assertEqual(migrate()["jobs"],1)
+            self.assertIsNone(migrate())
+            with TestClient(app,headers=headers) as c:
+                c.cookies.set("athena_login",cookie,domain="testserver.local")
+                self.assertEqual(c.get("/studio-api/home").status_code,401)
+                c.post("/studio-api/auth/login",json=LOGIN).raise_for_status()
+                self.assertEqual(c.get("/studio-api/session").json()["database"],"PostgreSQL")
+                home=c.get("/studio-api/home").json()
+                self.assertEqual(home["stored"][0]["name"],"tone")
+                self.assertEqual(home["runs"][0]["state"],"finished")
+                path="/studio-api/jobs/"+job["id"]
+                self.assertTrue(c.get(path+"/download").content.startswith(b"PK"))
+                c.post("/studio-api/comment",json=dict(id=job["id"],body="Imported")).raise_for_status()
+                self.assertEqual(c.get(path).json()["events"][-1]["kind"],"comment")

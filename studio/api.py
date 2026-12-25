@@ -11,6 +11,7 @@ import secrets
 from time import time
 from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import APIRouter, Request, Response, HTTPException
+from .storage import json_field, url
 from . import engine as e, models, tools, access, workbook, accounts
 
 router = APIRouter(prefix="/studio-api")
@@ -49,7 +50,7 @@ def session(request:Request):
             pass
     if not signed:
         return {"team":team,"signed":False,"previous":not team and accounts.has_previous(request)}
-    return {"team":team,"signed":True,"email":identity[1] if identity else "",
+    return {"database":"PostgreSQL" if url() else "SQLite","team":team,"signed":True,"email":identity[1] if identity else "",
             "tools":{k:v for k,v in tools.TOOLS.items() if k in e.allowed()},"providers":models.available(),
             "models":models.MODELS,"flows":tools.FLOWS,"localReady":models.local_ready()}
 
@@ -80,19 +81,19 @@ def snapshot(c,who,j):
 @router.get("/home")
 def home(request:Request):
     who = owner(request)
-    with e.db() as c:
-        rows = c.execute("""SELECT id,state,created,version,rating,json_extract(config,'$.goal') AS goal
+    with e.db(read=True) as c:
+        rows = c.execute(f"""SELECT id,state,created,version,rating,{json_field("goal")} AS goal
                             FROM jobs WHERE owner=? AND expires>? ORDER BY created DESC""",(who,time()))
         runs = [dict(x) for x in rows]
         stored = [dict(x) for x in c.execute("SELECT kind,name,data FROM library WHERE owner=?",(who,))]
-        scores = [dict(x) for x in c.execute("""SELECT json_extract(j.plan,'$['||t.idx||'].tool') tool,
-                count(*) attempts, sum(t.state='done') successes,sum(t.attempt>1) retries,
-                round(avg(t.finished-t.started),2) seconds,round(avg(j.rating),1) rating
+        scores = [dict(x) for x in c.execute(f"""SELECT {json_field("tool")} tool,
+                count(*) attempts, count(*) FILTER (WHERE t.state='done') successes,count(*) FILTER (WHERE t.attempt>1) retries,
+                round(CAST(avg(t.finished-t.started) AS NUMERIC),2) seconds,round(avg(j.rating),1) rating
                 FROM tasks t JOIN jobs j ON t.job=j.id WHERE j.owner=? AND j.expires>? AND t.attempt>0 GROUP BY tool""",(who,time()))]
-        schedules = [dict(x) for x in c.execute("SELECT name,due,interval FROM schedules WHERE owner=?",(who,))]
+        schedules = [dict(x) for x in c.execute('SELECT name,due,"interval" FROM schedules WHERE owner=?',(who,))]
         stopped = bool(c.execute("SELECT 1 FROM switches WHERE owner=? AND stopped=1",(who,)).fetchone())
-        trends = [dict(x) for x in c.execute("""SELECT json_extract(config,'$.name') name,
-                count(*) runs,sum(state='finished') finished,round(avg(spent)) cost,
+        trends = [dict(x) for x in c.execute(f"""SELECT {json_field("name")} name,
+                count(*) runs,count(*) FILTER (WHERE state='finished') finished,round(avg(spent)) cost,
                 round(avg(calls),1) calls,round(avg(rating),1) rating
                 FROM jobs WHERE owner=? AND expires>? AND state IN ('finished','blocked','cancelled')
                 GROUP BY name ORDER BY max(created) DESC""",(who,time()))]
@@ -101,7 +102,7 @@ def home(request:Request):
 
 @router.get("/jobs/{j}")
 def show(request:Request,j:str):
-    with e.db() as c:
+    with e.db(read=True) as c:
         try:
             return snapshot(c,owner(request),j)
         except LookupError:
@@ -110,7 +111,7 @@ def show(request:Request,j:str):
 
 @router.get("/jobs/{j}/tasks/{i}")
 def task(request:Request,j:str,i:int):
-    with e.db() as c:
+    with e.db(read=True) as c:
         try:
             e.get(c,owner(request),j)
         except LookupError:
@@ -123,7 +124,7 @@ def task(request:Request,j:str,i:int):
 
 @router.get("/jobs/{j}/download")
 def download(request:Request,j:str):
-    with e.db() as c:
+    with e.db(read=True) as c:
         try:
             row = snapshot(c,owner(request),j)
         except LookupError:
@@ -138,7 +139,7 @@ def download(request:Request,j:str):
                 i = task["idx"]
                 checks.append({k:task[k] for k in ("idx","attempt","check","confidence","usage","files")})
                 if task["files"]:
-                    result = json.loads(c.execute("SELECT result FROM tasks WHERE job=? AND idx=?",(j,i)).fetchone()[0])
+                    result = json.loads(c.execute("SELECT result FROM tasks WHERE job=? AND idx=?",(j,i)).fetchone()["result"])
                     if "totals.csv" in result["files"]:
                         archive.writestr(f"{name}/{i+1}/analysis.xlsx",workbook.export(result["files"]))
                     for filename,content in result["files"].items():
@@ -246,8 +247,8 @@ def update(who,action,data):
         if action=="preview":
             estimate = e.preview(cfg,plan)
             with e.db() as c:
-                history = {r[0]:r[1] for r in c.execute("""SELECT json_extract(j.plan,'$['||t.idx||'].tool'),
-                    round(avg(t.finished-t.started),2) FROM tasks t JOIN jobs j ON j.id=t.job
+                history = {r["tool"]:float(r["seconds"]) for r in c.execute(f"""SELECT {json_field("tool")} AS tool,
+                    round(CAST(avg(t.finished-t.started) AS NUMERIC),2) AS seconds FROM tasks t JOIN jobs j ON j.id=t.job
                     WHERE j.owner=? AND j.expires>? AND t.state='done' AND t.started IS NOT NULL
                     GROUP BY 1 HAVING count(*)>=3""",(who,time()))}
             for node,item in zip(plan,estimate["tasks"]):
@@ -277,7 +278,7 @@ def update(who,action,data):
                 e.event(c,j,action)
             return snapshot(c,who,j)
         if action=="stop":
-            c.execute("INSERT OR REPLACE INTO switches VALUES(?,1)",(who,))
+            c.execute("INSERT INTO switches VALUES(?,1) ON CONFLICT(owner) DO UPDATE SET stopped=1",(who,))
             for row in c.execute("SELECT id FROM jobs WHERE owner=? AND state IN ('running','ready','paused')",(who,)).fetchall():
                 e.stop(c,row["id"],"cancelled","Workspace stop")
             return {}
@@ -302,7 +303,7 @@ def update(who,action,data):
                     raise ValueError("Invalid saved item.")
                 if isinstance(value,dict):
                     value.pop("source",None)
-                c.execute("INSERT OR REPLACE INTO library VALUES(?,?,?,?)",(who,kind,name,json.dumps(value)))
+                c.execute("INSERT INTO library VALUES(?,?,?,?) ON CONFLICT(owner,kind,name) DO UPDATE SET data=excluded.data",(who,kind,name,json.dumps(value)))
             return {}
         j = e.control(c,who,data["id"],action,data)
         return snapshot(c,who,j) if j else {}
