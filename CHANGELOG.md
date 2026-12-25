@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restyled Studio with a near-black plum palette, lavender gradients, violet surfaces and blue primary actions, plus a coordinated light theme.
+
 - Introduced the Athena Command Center with live workspace run counts, search and filters, a searchable agent directory, tool performance, run details and light/dark themes. Fixed file attachment selection.
 
 - Grouped shared planning, agent coordination, monitoring and source readers under `core/`. Python imports such as `import goals` now use `from core import goals`. The launch commands are unchanged.
