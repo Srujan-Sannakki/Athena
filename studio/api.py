@@ -12,7 +12,7 @@ from time import time
 from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import APIRouter, Request, Response, HTTPException
 from .storage import json_field, url
-from . import engine as e, models, tools, access, workbook, accounts
+from . import engine as e, models, tools, access, workbook, accounts, orchestrator
 
 router = APIRouter(prefix="/studio-api")
 
@@ -52,7 +52,7 @@ def session(request:Request):
         return {"team":team,"signed":False,"previous":not team and accounts.has_previous(request)}
     return {"database":"PostgreSQL" if url() else "SQLite","team":team,"signed":True,"email":identity[1] if identity else "",
             "tools":{k:v for k,v in tools.TOOLS.items() if k in e.allowed()},"providers":models.available(),
-            "models":models.MODELS,"flows":tools.FLOWS,"localReady":models.local_ready()}
+            "models":models.MODELS,"modelTools":sorted(tools.AI),"flows":tools.FLOWS,"localReady":models.local_ready()}
 
 
 def snapshot(c,who,j):
@@ -61,7 +61,6 @@ def snapshot(c,who,j):
     row.pop("owner")
     for key in ("config","plan"):
         row[key] = json.loads(row[key])
-    row["estimate"] = e.preview(row["config"],row["plan"])
     row["events"] = [dict(x) for x in c.execute("SELECT * FROM events WHERE job=? ORDER BY seq",(j,))]
     row["comments"] = [dict(x) for x in c.execute("SELECT * FROM comments WHERE job=? ORDER BY at",(j,))]
     row["tasks"] = []
@@ -75,6 +74,7 @@ def snapshot(c,who,j):
         item["confidence"] = result.get("confidence","")
         item["files"] = list(result.get("files",{})) if row["state"]=="finished" else []
         row["tasks"].append(item)
+    row["estimate"] = e.preview(row["config"],row["plan"],used_calls=row["calls"],spent=row["spent"],completed=[t["idx"] for t in row["tasks"] if t["state"] in ("done","running")])
     return row
 
 
@@ -206,39 +206,21 @@ def update(who,action,data):
             if c.execute("SELECT 1 FROM switches WHERE owner=? AND stopped=1",(who,)).fetchone():
                 raise ValueError("Workspace stopped. Admin must enable execution.")
     if action=="plan":
-        # The planner sees the objective and allowed contracts, never uploaded bytes.
-        if data.get("source"):
-            raise ValueError("Use local preview for uploaded files.")
-        cfg,_,_ = e.prepare({**data,"flow":"writing","plan":None,"allowed":e.allowed()})
-        if cfg["calls"]<1 or cfg["provider"] not in models.available() or not 0<=cfg["rate"]<=cfg["money"] or cfg["calls"]<1:
-            raise ValueError("No available model within your limits.")
-        choices = {k:v for k,v in tools.TOOLS.items() if k in e.allowed() and k in data.get("allowed",e.allowed()) and k not in tools.FILES}
-        ticket = secrets.token_hex(16)
-        with e.db() as c:
-            c.execute("INSERT INTO planning VALUES(?,?,?,?,?,?)",(ticket,who,time(),cfg["rate"],cfg["provider"],hashlib.sha256(cfg["goal"].encode()).hexdigest()))
-        prompt = ("Today is "+date.today().isoformat()+". If a missing detail would change the result, return a JSON object "
-                  "with only a question field asking for that detail. Never request credentials. "
-                  "For a historical market goal use prices with confirmed ticker and ISO dates. Never substitute forecasts. "
-                  "Otherwise return ONLY a JSON array of tasks with role, tool, instruction and inputs (zero-based earlier task indexes). "
-                  "Each catalog entry gives role, exact ordered input types, output type and guidance. "
-                  "Choose the smallest connected plan. Use synthesize after evidence gathering. For github or page instruction must be the exact user-supplied URL. "
-                  "Use write for plain drafting only. For Python use develop, tests and package. Do not invent URLs. "
-                  "For unsupported goals return an empty list. Agent limit "+str(cfg["agents"])+". Catalog "+json.dumps(choices))
-        try:
-            reply,_,_ = models.complete(cfg,prompt,[],[])
-            nodes = json.loads(reply.strip().removeprefix("```json").removesuffix("```"))
-        except Exception:
-            raise ValueError("Planner unavailable or returned invalid JSON. Check model settings or use manual mode.")
-        if isinstance(nodes,dict) and isinstance(nodes.get("question"),str) and nodes["question"].strip():
-            return {"question":models.mask(nodes["question"])[:500],"calls":1}
-        if not isinstance(nodes,list):
-            raise ValueError("Invalid plan format. Try again or build a team.")
-        if isinstance(nodes,list) and any(isinstance(n,dict) and n.get("tool") not in choices for n in nodes):
-            raise ValueError("Planner requested a disabled tool.")
-        if not nodes:
-            raise ValueError("No supported plan. Clarify the goal or enable the needed tools.")
-        data = {**data,"ticket":ticket,"plan":nodes}
-        action = "preview"
+        return orchestrator.begin(who,data)
+    if action=="recover_plan":
+        return orchestrator.begin(who,data,recovery=True)
+    if action=="plan_answer":
+        return orchestrator.answer(who,data)
+    if action=="plan_list":
+        return orchestrator.list_sessions(who)
+    if action=="plan_status":
+        return orchestrator.status(who,data)
+    if action=="plan_abandon":
+        return orchestrator.abandon(who,data)
+    if action=="plan_preview":
+        return orchestrator.preview(who,data)
+    if action=="plan_commit":
+        return orchestrator.commit(who,data,snapshot)
     if action=="preview" and data.get("from"):
         with e.db() as c:
             data["source"] = e.get(c,who,data["from"])["source"]

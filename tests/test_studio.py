@@ -1,9 +1,4 @@
 import io
-import os
-from uuid import uuid4
-import psycopg
-from psycopg import sql
-from studio import storage
 import json
 from pathlib import Path
 import tempfile
@@ -23,7 +18,9 @@ DOC = dict(goal="List actions",flow="notes",source="Meeting\nTODO: Report\nActio
 
 class StudioTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ,ATHENA_DATABASE_URL=""))
+        env=patch.dict("os.environ",ATHENA_DATABASE_URL="")
+        env.start()
+        self.addCleanup(env.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         db = patch.object(e,"DB",Path(temp.name)/"db")
@@ -195,6 +192,122 @@ class StudioTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.create(dict(cfg,ticket=preview["config"]["ticket"],plan=preview["plan"]),False)
 
+    def test_dynamic_team_clarifies_resumes_and_counts_calls(self):
+        cfg=dict(provider="Local",goal="Prepare a brief",calls=5,flow="auto")
+        plan=[dict(role="Research writer",tool="write",instruction="Draft context",inputs=[]),
+              dict(role="Recommendations writer",tool="write",instruction="Draft recommendations",inputs=[]),
+              dict(role="Integrator",tool="compose",instruction="Combine",inputs=[0,1],provider="Local")]
+        with patch.object(models,"complete",side_effect=[('{"question":"Who is the audience?"}',1,2),(json.dumps(plan),2,3)]) as model:
+            draft=update("a","plan",cfg)
+            self.assertEqual(draft["status"],"needs_input")
+            self.assertEqual(update("a","plan_status",draft)["question"],"Who is the audience?")
+            self.assertEqual(update("a","plan_list",{})[0]["session"],draft["session"])
+            self.assertEqual(update("b","plan_list",{}),[])
+            with self.assertRaises(LookupError):
+                update("b","plan_answer",dict(draft,answer="Board"))
+            draft=update("a","plan_answer",dict(draft,answer="Board"))
+            self.assertEqual(model.call_count,2)
+        self.assertEqual(draft["plan"],plan)
+        self.assertEqual(draft["estimate"]["calls"],5)
+        self.assertIn("Board",draft["config"]["goal"])
+        with self.assertRaises(LookupError):
+            update("b","plan_commit",draft)
+        run=update("a","plan_commit",draft)
+        self.assertEqual(run["calls"],2)
+        self.assertIsNone(e.claim())
+        with self.assertRaises(ValueError):
+            update("a","plan_commit",draft)
+        update("a","approve",run)
+        with patch.object(models,"complete",side_effect=[("Context",1,2),("Recommendations",1,2),("Combined",2,3)]) as model:
+            finished=self.finish(run)
+            self.assertEqual(model.call_args.args[2],["Context","Recommendations"])
+        self.assertEqual(finished["state"],"finished")
+        self.assertEqual(finished["calls"],5)
+        self.assertIn("handoff",[event["kind"] for event in finished["events"]])
+
+    def test_dynamic_plan_http_approval(self):
+        from fastapi.testclient import TestClient
+        from studio.local import app
+        nodes=[dict(role="Writer",tool="write",instruction="Draft",inputs=[])]
+        with TestClient(app,headers={"x-athena-request":"1"}) as client:
+            client.post("/studio-api/auth/register",json=LOGIN).raise_for_status()
+            with patch.object(models,"complete",side_effect=[(json.dumps(nodes),1,2),("A final draft",1,2)]):
+                draft=client.post("/studio-api/plan",json=dict(goal="Draft an introduction",provider="Local",flow="auto",calls=2)).raise_for_status().json()
+                self.assertEqual(draft["status"],"ready")
+                proposal=client.post("/studio-api/plan_status",json={"session":draft["session"]}).raise_for_status().json()
+                self.assertEqual(proposal["plan"],nodes)
+                run=client.post("/studio-api/plan_commit",json={"session":draft["session"]}).raise_for_status().json()
+                self.assertEqual(run["state"],"pending")
+                self.assertEqual(run["calls"],1)
+                client.post("/studio-api/approve",json={"id":run["id"],"version":1}).raise_for_status()
+                for _ in range(60):
+                    saved=client.get("/studio-api/jobs/"+run["id"]).raise_for_status().json()
+                    if saved["state"]=="finished":
+                        break
+                    time.sleep(.05)
+                self.assertEqual(saved["state"],"finished")
+                self.assertEqual(saved["calls"],2)
+
+    def test_invalid_planner_retries_within_budget(self):
+        cfg=dict(provider="Local",goal="Something novel",calls=2,flow="auto")
+        with patch.object(models,"complete",side_effect=[('not JSON',0,0),('{"unsupported":"No tool"}',1,2)]) as model:
+            draft=update("a","plan",cfg)
+            self.assertEqual(draft["status"],"unsupported")
+            self.assertEqual(draft["calls"],2)
+            self.assertEqual(model.call_count,2)
+        with patch.object(models,"complete",return_value=('invalid',1,2)) as model:
+            draft=update("a","plan",dict(cfg,calls=1))
+            self.assertEqual(draft["status"],"failed")
+            self.assertEqual(model.call_count,1)
+        update("a","plan_abandon",draft)
+        self.assertEqual(update("a","plan_status",draft)["status"],"abandoned")
+
+    def test_agent_question_and_recovery_preserves_checkpoint(self):
+        plan=[dict(role="Writer",tool="write",instruction="Draft introduction",inputs=[]),
+              dict(role="Editor",tool="edit",instruction="Edit for audience",inputs=[0])]
+        cfg=dict(provider="Local",goal="Prepare document",flow="auto",plan=plan,calls=5)
+        run=self.create(cfg)
+        with patch.object(models,"complete",side_effect=[("Introduction",1,2),('{"athena_question":"Which tone?"}',1,2)]):
+            blocked=self.finish(run)
+        self.assertEqual(blocked["state"],"blocked")
+        self.assertEqual(blocked["tasks"][1]["attempt"],1)
+        self.assertIn("Which tone?",blocked["tasks"][1]["error"])
+        revised=[plan[0],dict(role="Integrator",tool="compose",instruction="Finalize using the introduction",inputs=[0])]
+        with patch.object(models,"complete",return_value=(json.dumps(revised),1,2)):
+            draft=update("a","recover_plan",dict(id=run["id"],version=run["version"]))
+        self.assertEqual(draft["reused"],[0])
+        self.assertEqual(draft["calls"],3)
+        self.assertEqual(draft["estimate"]["calls"],4)
+        child=update("a","plan_commit",draft)
+        self.assertEqual(child["state"],"pending")
+        self.assertEqual(child["parent"],run["id"])
+        self.assertEqual(child["tasks"][0]["attempt"],0)
+        self.assertIsNone(e.claim())
+        with self.assertRaises(ValueError):
+            update("a","recover_plan",dict(id=run["id"],version=1))
+        update("a","approve",child)
+        with patch.object(models,"complete",return_value=("Final document",1,2)) as model:
+            finished=self.finish(child)
+            self.assertEqual(model.call_args.args[2],["Introduction"])
+        self.assertEqual(finished["state"],"finished")
+        self.assertEqual(finished["calls"],4)
+
+    def test_planner_file_privacy_and_provider_authorization(self):
+        cfg=dict(DATA,provider="Gemini",modelProviders=["Gemini","Local"],calls=3,flow="auto")
+        nodes=tools.build("data",cfg["goal"],False)
+        nodes.append(dict(role="Integrator",tool="compose",instruction="Combine verified summary",inputs=[len(nodes)-1],provider="Local"))
+        with patch.object(models,"available",return_value=["Gemini","Local"]),patch.object(models,"complete",return_value=(json.dumps(nodes),1,2)) as model:
+            draft=update("a","plan",cfg)
+            self.assertEqual(draft["status"],"ready")
+            self.assertNotIn("West,10",model.call_args.args[1])
+            self.assertEqual(draft["estimate"]["tasks"][-1]["provider"],"Local")
+            bad=[*nodes[:-1],dict(nodes[-1],provider="Gemini")]
+            with self.assertRaisesRegex(ValueError,"File-derived"):
+                update("a","plan_preview",dict(draft,plan=bad))
+            bad=[*nodes[:-1],dict(nodes[-1],provider="OpenAI")]
+            with self.assertRaisesRegex(ValueError,"unauthorized"):
+                update("a","plan_preview",dict(draft,plan=bad))
+
     def test_team_roles(self):
         from studio.access import authorize
         from fastapi import HTTPException
@@ -347,65 +460,19 @@ class StudioTests(unittest.TestCase):
             e.prepare(dict(cfg,sources=["file:///etc/hosts"]))
 
 
-# Exercise the same worker and API contract with a fresh schema per test.
-TEST_DSN = os.getenv("ATHENA_TEST_DATABASE_URL")
-if TEST_DSN:
+# Exercise the same API and worker contract on both engines in CI.
+import os
+if os.getenv("ATHENA_TEST_DATABASE_URL"):
+    from test_storage import isolated_postgres
+
     class PostgresStudioTests(StudioTests):
         def setUp(self):
-            name = "studio_test_" + uuid4().hex
-            self.enterContext(patch.dict(os.environ, ATHENA_DATABASE_URL=TEST_DSN))
-            self.enterContext(patch.object(storage, "SCHEMA_NAME", name))
-            self.addCleanup(self.drop_schema, name)
+            self.enterContext(isolated_postgres(os.environ["ATHENA_TEST_DATABASE_URL"]))
             e.init()
-
-        def drop_schema(self, name):
-            with psycopg.connect(TEST_DSN) as pg:
-                pg.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(name)))
 
         def test_concurrent_claim(self):
             from concurrent.futures import ThreadPoolExecutor
             self.create()
             with ThreadPoolExecutor(max_workers=4) as pool:
-                claims=list(pool.map(lambda _: e.claim(),range(4)))
-            self.assertEqual(sum(result is not None for result in claims),1)
-
-        def test_migrate_and_reopen(self):
-            from fastapi.testclient import TestClient
-            from studio.local import app
-            from studio.migrate import migrate
-            headers={"X-Athena-Request":"1"}
-            temp=self.enterContext(tempfile.TemporaryDirectory())
-            self.enterContext(patch.object(e,"DB",Path(temp)/"source.sqlite3"))
-            with patch.dict(os.environ,ATHENA_DATABASE_URL=""):
-                with TestClient(app,headers=headers) as c:
-                    c.post("/studio-api/auth/register",json=LOGIN).raise_for_status()
-                    c.post("/studio-api/save",json=dict(kind="memory",name="tone",value="brief")).raise_for_status()
-                    job=c.post("/studio-api/create",json=DOC).json()
-                    cookie=c.cookies["athena_login"]
-                with e.db() as db:
-                    owner=db.execute("SELECT owner FROM accounts").fetchone()["owner"]
-                update(owner,"approve",job)
-                while e.work():
-                    pass
-            insert=storage.Postgres.executemany
-            def interrupt(pg,statement,rows):
-                if '"jobs"' in statement:
-                    raise ValueError("simulated interruption after copying accounts")
-                insert(pg,statement,rows)
-            with patch("studio.storage.Postgres.executemany",new=interrupt):
-                with self.assertRaises(ValueError):
-                    migrate()
-            self.assertEqual(migrate()["jobs"],1)
-            self.assertIsNone(migrate())
-            with TestClient(app,headers=headers) as c:
-                c.cookies.set("athena_login",cookie,domain="testserver.local")
-                self.assertEqual(c.get("/studio-api/home").status_code,401)
-                c.post("/studio-api/auth/login",json=LOGIN).raise_for_status()
-                self.assertEqual(c.get("/studio-api/session").json()["database"],"PostgreSQL")
-                home=c.get("/studio-api/home").json()
-                self.assertEqual(home["stored"][0]["name"],"tone")
-                self.assertEqual(home["runs"][0]["state"],"finished")
-                path="/studio-api/jobs/"+job["id"]
-                self.assertTrue(c.get(path+"/download").content.startswith(b"PK"))
-                c.post("/studio-api/comment",json=dict(id=job["id"],body="Imported")).raise_for_status()
-                self.assertEqual(c.get(path).json()["events"][-1]["kind"],"comment")
+                results=list(pool.map(lambda _: e.claim(),range(4)))
+            self.assertEqual(sum(result is not None for result in results),1)

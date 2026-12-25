@@ -33,6 +33,10 @@
 <header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">Command center</strong><span class="online">Local workspace</span><button id="theme" aria-label="Switch to light theme" title="Switch theme" data-icon="sun"></button><button id="help" aria-label="Studio guide" data-icon="help"></button></header>
 <article>
 <div role="alert" id="error" hidden></div>
+<div id="questionCard" class="card" hidden>
+<h2>Clarify your objective</h2><label><span id="question"></span><textarea rows="3" id="reply" maxlength="1500" placeholder="Type your answer here"></textarea></label>
+<details><summary>Optional file analysis settings</summary><div class="grid"><label>Grouping column<input id="replyGroup"></label><label>Amount column<input id="replyAmount"></label><label>Unit<input id="replyUnit"></label></div></details>
+<div class="row"><button class="primary" id="appendReply">Continue planning</button><button id="skipReply">Abandon proposal</button></div><small id="planningUsage"></small></div>
 <section id="commandCenter" hidden>
 <div class="page-intro">
  <div><h1>Command center</h1><p>Coordinate your agents, review decisions and track every run.</p></div>
@@ -74,18 +78,14 @@
 <button id="voice" data-icon="mic" title="Dictate" aria-label="Dictate" hidden></button>
 <button id="remember" data-icon="bookmark" title="Add saved preference" aria-label="Add saved preference"></button>
 <span class="counter" id="count">0 / 4,000</span>
-<button class="primary" id="preview" data-icon="arrow">Preview plan</button>
+<button class="primary" id="preview" data-icon="arrow">Plan objective</button>
 </div>
 </div>
-<div id="questionCard" class="card" hidden>
-<label><span id="question"></span><textarea rows="2" id="reply" maxlength="1500" placeholder="Type your answer here"></textarea></label>
-<div class="row"><button class="primary" id="appendReply">Add to objective</button><button id="skipReply">Dismiss</button></div>
-<small>One planning call used. Review your updated goal before requesting another call.</small></div>
 <p id="guide" hidden>Preview the sample, review the five tasks, then create and approve your run. Open the completed files to check the numbers.</p>
 <div class="section-heading"><h2>Run settings</h2><button id="sample" data-icon="play">Try a guided example</button></div>
 <div class="card settings">
 <div class="grid triple">
-<label>Starting point<select id="flow"><option value="auto">Auto-detect</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option></select></label>
+<label>Starting point<select id="flow"><option value="auto">AI-selected team</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option></select></label>
 <label>Deliverable name<input id="name" value="deliverable" maxlength="64"></label>
 
 <label>Plan depth<select id="depth"><option value="fast">Fast</option><option value="full">Thorough</option></select></label>
@@ -94,15 +94,15 @@
 <details id="sourceOptions"><summary><span data-icon="library">Research sources</span></summary>
 <label>Public HTTPS links or historical prices · one per line<textarea id="sourceLines" rows="3" placeholder="https://github.com/owner/repo&#10;SYMBOL YYYY-MM-DD YYYY-MM-DD"></textarea></label>
 <label class="tick"><input id="evidenceOnly" type="checkbox">Collect evidence only, without a model call</label>
-<p>Preview plan uses these sources directly. Leave the list empty to search the web. Prices require an exchange ticker and two dates.</p>
+<p>AI planning uses these sources as constraints. Guided research uses them directly. Leave the list empty to search the web. Prices require an exchange ticker and two dates.</p>
 </details>
 <details><summary><span data-icon="sliders">Model, limits &amp; permissions</span><small id="modelBadge"></small></summary>
 <div class="grid"><label>Provider<select id="provider"></select></label><label>Call limit<input type="number" id="calls" min="0" max="32" value="4"></label>
 <label>Reserved budget · ₹<input id="money" type="number" min="0" step=".01" value="0"></label>
 <label>Time limit · seconds<input id="seconds" type="number" value="300" min="1" max="7200"></label><label>Agent limit<input id="agents" type="number" min="1" max="16" value="8"></label></div>
-<label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
+<label class="tick"><input type="checkbox" id="multiProvider">Allow Athena to select any configured model provider for individual agents.</label><label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
 </div>
-<div class="alternatives"><span>Or start with</span><button id="manual" data-icon="users">Build team</button><button id="planner" data-icon="magic">Ask AI to plan</button></div>
+<div class="alternatives"><span>Or start with</span><button id="manual" data-icon="users">Build team</button><button id="planner" data-icon="magic">Ask AI to plan</button><button id="resumePlanning">Resume planning</button></div>
 <div class="section-heading"><h2>Quick start</h2><button id="seeAll" data-icon="arrow">View library</button></div>
 <div id="quick"></div>
 <p class="retention">Runs expire after 30 days. Download any files you want to keep.</p>

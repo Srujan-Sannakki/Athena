@@ -66,7 +66,7 @@ function initInterface(){
  on("seeAll",library);on("removeFile",clearSource);
  on("help",()=>inspect("Studio guide",[
  "Describe the outcome you want. Attach a CSV for totals or a TXT file for meeting actions (UTF-8, up to 5 MiB).",
- "Preview plan uses built-in planning. Ask AI to plan sends the objective and enabled tool descriptions to the selected provider after confirmation. Review your model and permissions under Run settings.",
+ "The default AI-selected team plans dynamically using the selected provider. Guided examples and manually selected tools remain available without AI planning. Review your model and permissions under Run settings.",
  "Check the tasks, inputs and estimated costs. Create the run and approve the version to begin. You can follow progress in Recent runs and open individual outputs under Deliverables.",
  "Press ⌘ Enter or Ctrl Enter in the objective box to preview."
  ].join("\n\n")));

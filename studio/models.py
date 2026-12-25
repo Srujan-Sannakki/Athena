@@ -24,6 +24,16 @@ def secret(name):
     raise PermissionError("Credential unavailable.")
 
 
+def reservation(provider):
+    if provider=="Local":
+        return 0
+    rate = os.getenv("ATHENA_"+provider.upper()+"_RESERVE_PAISE")
+    value = int(rate) if rate else (0 if provider=="Gemini" else -1)
+    if value < -1 or value>100000:
+        raise ValueError("Invalid provider reservation.")
+    return value
+
+
 def available():
     if os.getenv("ATHENA_OFFLINE")=="1":
         return ["Local"]

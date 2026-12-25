@@ -101,7 +101,7 @@ def authenticate(request,response,action,data):
             raise HTTPException(401,"Sign in again.")
         old = previous(request)
         if register and old and data.get("importPrevious") is True:
-            for table in ("jobs","library","schedules","planning","hooks","switches"):
+            for table in ("jobs","library","schedules","planning","orchestration_sessions","hooks","switches"):
                 c.execute(f"UPDATE {table} SET owner=? WHERE owner=?",(owner,old))
         c.execute("DELETE FROM logins WHERE digest=?",(digest(request.cookies.get(COOKIE,"")),))
         c.execute("INSERT INTO logins VALUES(?,?,?)",(digest(token),owner,time()+TTL))

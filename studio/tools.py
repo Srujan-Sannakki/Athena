@@ -1,6 +1,7 @@
 """Typed operations. Model output is never executed on the host."""
 import ast
 import csv
+import json
 from decimal import Decimal
 from io import StringIO
 import json
@@ -34,8 +35,14 @@ TOOLS = {
     "github": ("Repository reader", [], "evidence", "Inspect a public GitHub repository."),
     "prices": ("Market analyst", [], "evidence", "Read historical closes for SYMBOL YYYY-MM-DD YYYY-MM-DD."),
     "synthesize": ("Analyst", ["evidence"], "draft", "Answer from the supplied excerpts. Cite supporting passage numbers like [1]."),
+    "compose": ("Integrator", ["draft"], "draft", "Combine one or more connected drafts, evidence sets, or locally verified summaries into a deliverable. Preserve citations and uncertainty."),
 }
-AI = {"write","edit","develop","tests","synthesize"}
+AI = {"write","edit","develop","tests","synthesize","compose"}
+QUESTION_PROTOCOL = '\nIf essential user information is missing and no reasonable result can be produced, return ONLY {"athena_question":"your concise question"} instead of guessing. Never request keys, passwords or tokens.'
+
+
+class NeedsInput(Exception):
+    pass
 NETWORK = {"search","page","github","prices"}
 PLUGINS = extensions.registry()
 for name, spec in PLUGINS.items():
@@ -95,8 +102,9 @@ def validate(plan, config, text):
     if not isinstance(plan, list) or not 1 <= len(plan) <= config["agents"]:
         raise ValueError("Choose at least one task within the agent limit.")
     outputs = []
+    file_lineage = []
     for i, node in enumerate(plan):
-        if not isinstance(node,dict) or set(node) != {"role","tool","inputs","instruction"}:
+        if not isinstance(node,dict) or not {"role","tool","inputs","instruction"} <= set(node) <= {"role","tool","inputs","instruction","provider"}:
             raise ValueError("Each task needs a role, tool, instructions and inputs.")
         tool, deps = node["tool"], node["inputs"]
         if not isinstance(tool,str) or tool not in TOOLS or tool not in config["allowed"]:
@@ -106,8 +114,12 @@ def validate(plan, config, text):
                 raise ValueError(f"Task {i+1} has an invalid {key}.")
         if not isinstance(deps,list) or any(type(d)!=int or not 0 <= d < i for d in deps) or len(set(deps))!=len(deps):
             raise ValueError(f"Task {i+1} has missing, duplicate or cyclic dependencies.")
+        if "provider" in node and (tool not in AI or not isinstance(node["provider"],str)
+                                   or node["provider"] not in config.get("routes",{})):
+            raise ValueError(f"Task {i+1} requested an unauthorized model provider.")
         types = [outputs[d] for d in deps]
-        if types != TOOLS[tool][1] and not (tool=="synthesize" and types and set(types)=={"evidence"}):
+        flexible = (tool=="synthesize" and types and set(types)=={"evidence"}) or (tool=="compose" and types and set(types)<={"draft","evidence","verified"})
+        if types != TOOLS[tool][1] and not flexible:
             raise ValueError(f"Task {i+1} needs these inputs in order: {TOOLS[tool][1]}.")
         if tool in FILES and not text.strip():
             raise ValueError("Attach a UTF-8 file for file tasks.")
@@ -126,6 +138,14 @@ def validate(plan, config, text):
                 raise ValueError("CSV has no data records.")
         if tool in {"page","github","prices"}:
             {"page":public_url,"github":repository,"prices":parse}[tool](node["instruction"])
+        local_lineage = tool in FILES or any(file_lineage[d] for d in deps)
+        if local_lineage and tool in AI:
+            provider = node.get("provider", "Local" if config.get("economy") and tool in {"write","tests"} else config["provider"])
+            if provider!="Local":
+                raise ValueError("File-derived results may be passed only to a Local model.")
+        if local_lineage and tool in NETWORK:
+            raise ValueError("File-derived results cannot be passed to network tools.")
+        file_lineage.append(local_lineage)
         outputs.append(TOOLS[tool][2])
     sinks = set(range(len(plan))) - {d for n in plan for d in n["inputs"]}
     if any(outputs[i] not in ("verified","untested","draft","evidence") for i in sinks):
@@ -245,7 +265,17 @@ def perform(node, parents, cfg, text, generate):
         limit = max(1,60//max(1,len(parents)))
         evidence = [x for p in parents for x in p.get("evidence",[])[:limit]]
         context = [p["content"] for p in parents if "content" in p]
+        if tool=="compose":
+            context += [p["files"][name] for p in parents if "content" not in p
+                        for name in ("summary.md","actions.md") if name in p.get("files",{})]
         output = generate(arg,context,evidence).strip()
+        if output.startswith("{"):
+            try:
+                question = json.loads(output)
+            except ValueError:
+                question = None
+            if isinstance(question,dict) and set(question)=={"athena_question"} and isinstance(question["athena_question"],str) and question["athena_question"].strip():
+                raise NeedsInput(question["athena_question"].strip()[:500])
         if not output:
             raise ValueError("Empty model response.")
         if tool in ("develop","tests"):

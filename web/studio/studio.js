@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let receipt, catalog, home, current, nodes=[], editing=false, source="", sourceName="", busy=false, drag, sidebarFingerprint="", refreshSeq=0;
+let planningDraft=null, receipt, catalog, home, current, nodes=[], editing=false, source="", sourceName="", busy=false, drag, sidebarFingerprint="", refreshSeq=0;
 const api="/studio-api/";
 const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!=null)x.textContent=text;if(cls)x.className=cls;return x};
 function error(message=""){$("error").hidden=!message;$("error").textContent=message;if(message)$("error").scrollIntoView({block:"nearest"})}
@@ -19,6 +19,7 @@ async function call(path,data){
   return x
 }
 function view(id){
+  $("questionCard").hidden=true;
   sidebar(false);
   $("pageTitle").textContent={commandCenter:"Command center",agentDirectory:"Agent directory",create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue"}[id];
   for(const [nav,page] of [["command","commandCenter"],["directory","agentDirectory"],["new","create"],["inbox","queue"],["library","saved"]]){
@@ -27,7 +28,7 @@ function view(id){
   }
   if(id!=="detail"){$("runs").querySelector(".active")?.classList.remove("active");sidebarFingerprint=""}
   for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue"])$(k).hidden=k!==id}
-function start(){$("questionCard").hidden=true;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
+function start(){$("questionCard").hidden=true;planningDraft=null;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
 function money(n){return n<0?"Unconfigured":"₹"+(n/100).toFixed(2)}
 function inspect(title,data){$("inspectTitle").textContent=title;$("contents").textContent=typeof data==="string"?data:JSON.stringify(data,null,2);$("inspect").showModal()}
 on("print",()=>window.print());
@@ -57,7 +58,7 @@ async function refresh(){
   }
   $("stop").prepend(icon(home.stopped?"play":"stop"))
 }
-async function openRun(id){current=await call("jobs/"+id);view("detail");await refresh();render();window.scrollTo(0,0)}
+async function openRun(id){planningDraft=null;current=await call("jobs/"+id);view("detail");await refresh();render();window.scrollTo(0,0)}
 function columns(){
   const first=source.split(/\r?\n/)[0];
   const cols=first.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(s=>s.replace(/^"|"$/g,"").replaceAll('""','"'));
@@ -73,7 +74,7 @@ $("file").onchange=()=>act(async()=>{
   if(f.size>5242880||!/[.](csv|txt)$/i.test(f.name))throw Error("Choose a CSV or TXT file up to 5 MiB.");
   try{source=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer())}catch{throw Error("Save your file in UTF-8 first.")}
   if(!source.trim()||source.includes("\0")){source="";throw Error("Choose a nonempty UTF-8 text file.")}
-  sourceName=f.name;$("flow").value=/\.csv$/i.test(f.name)?"data":"notes";columns()
+  sourceName=f.name;columns()
 });
 $("flow").onchange=columns;
 on("sample",()=>{
@@ -87,20 +88,17 @@ function fields(){
   for(const k of ["calls","seconds","agents","money"])cfg[k]=Math.round(Number($(k).value)*(k==="money"?100:1));
   cfg.sources=$("sourceLines").value.split("\n").map(line=>line.trim()).filter(Boolean);
   cfg.evidenceOnly=$("evidenceOnly").checked;
-  if(cfg.sources.length||cfg.evidenceOnly){
-    if(source||!["research","auto"].includes(cfg.flow))throw Error("Use Auto-detect or Web research without an attached file for research sources.");
+  if(cfg.evidenceOnly){
+    if(source)throw Error("Evidence-only web research does not use uploaded files.");
     cfg.flow="research"
   }
   if(!cfg.goal)throw Error("Describe your objective first.");
-  if(cfg.flow==="auto"){
-    if(/\b(send|purchase|transfer|deploy|email .+ to)\b/i.test(cfg.goal))throw Error("External actions are disabled. You can draft content for review.");
-    cfg.flow=/python/i.test(cfg.goal)?"python":/research|compare|search|latest/i.test(cfg.goal)?"research":"writing"
-  }
+  cfg.modelProviders=$("multiProvider").checked?catalog.providers.filter(p=>p!=="Local"||catalog.localReady||p===cfg.provider):[$("provider").value];
   return cfg
 }
 function loadFields(cfg){
   for(const k of ["goal","name","provider","unit","calls","seconds","agents"])if(cfg[k]!=null)$(k).value=cfg[k];
-  $("economy").checked=!!cfg.economy;$("checks").value=(cfg.checks||[]).join("\n");$("money").value=cfg.money/100;
+  $("multiProvider").checked=(cfg.modelProviders||[]).length>1;$("economy").checked=!!cfg.economy;$("checks").value=(cfg.checks||[]).join("\n");$("money").value=cfg.money/100;
   for(const x of $("tools").querySelectorAll("input"))x.checked=cfg.allowed.includes(x.value)
 }
 function showEstimate(target,estimate){
@@ -140,6 +138,13 @@ function drawNodes(){
     }));
     const grid=el("div",null,"grid");
     grid.append(input("Agent role",n.role,v=>n.role=v),input("Inputs · "+(info?.[1].join(", ")||"none"),n.inputs.map(d=>d+1).join(", "),v=>n.inputs=v.trim()?v.split(",").map(d=>Number(d)-1):[]));
+    if(catalog.modelTools?.includes(n.tool)){
+      const label=el("label","Model provider"),select=el("select");
+      const cfg=planningDraft?.config||(editing?current.config:{provider:$("provider").value,modelProviders:$("multiProvider").checked?catalog.providers:[$("provider").value]});
+      select.add(new Option("Default routing",""));
+      for(const p of cfg.modelProviders||[cfg.provider])select.add(new Option(p,p));
+      select.value=n.provider||"";select.onchange=()=>{if(select.value)n.provider=select.value;else delete n.provider;$("estimate").replaceChildren()};label.append(select);grid.append(label)
+    }
     const instruction=input("Instructions or tool argument",n.instruction,v=>n.instruction=v,true);
     if(["validate","sum","inspect","summary","verify","extract","citations","package"].includes(n.tool))instruction.lastChild.readOnly=true;
     box.append(top,grid,instruction);$("nodes").append(box)
@@ -150,26 +155,58 @@ on("add",()=>{
   const tool=$("addTool").value, info=catalog.tools[tool];
   nodes.push({tool,role:info[0],instruction:info[3],inputs:info[1].map(type=>nodes.findLastIndex(n=>catalog.tools[n.tool]?.[2]===type)).filter(x=>x>=0)});drawNodes()
 });
-on("preview",async()=>{receipt=null;if($("flow").value==="manual")return editPlan([]);const x=await call("preview",fields());editPlan(x.plan);showEstimate($("estimate"),x.estimate)});
-on("planner",async()=>{
+const planningKey="athena-planning-session";
+async function showPlanning(x){
+  planningDraft=x;
+  if(["abandoned","consumed"].includes(x.status)){sessionStorage.removeItem(planningKey);planningDraft=null;return start()}
+  sessionStorage.setItem(planningKey,x.session);
+  if(x.status==="ready"){
+    if(x.parent)current=await call("jobs/"+x.parent);
+    editPlan(x.plan,x.parent?"recovery":false);
+    $("create").hidden=true;$("auto").parentElement.hidden=true;
+    $("editorTitle").textContent=x.parent?"Review recovery proposal":"Review AI-selected team";
+    $("submit").textContent=x.parent?"Create recovery branch":"Create run";
+    showEstimate($("estimate"),x.estimate);return
+  }
+  if(x.status==="needs_input"){
+    if(x.parent){current=await call("jobs/"+x.parent);view("detail");render()}else view("create");
+    $("question").textContent=x.question;$("reply").value="";
+    for(const [k,id] of [["group","replyGroup"],["amount","replyAmount"],["unit","replyUnit"]])$(id).value=x.config[k]||"";
+    $("planningUsage").textContent=x.calls+" / "+x.config.calls+" model calls used · "+money(x.spent)+" reserved. Continuing uses another call within your total limit.";
+    $("questionCard").hidden=false;$("reply").focus();return
+  }
+  error(x.message||"Planning is "+x.status+". Resume or start a new proposal.");
+}
+async function requestAI(){
   const cfg=fields();
+  if(cfg.evidenceOnly)throw Error("Use the guided evidence-only preview without AI.");
   if(cfg.provider==="Local"&&!catalog.localReady){
     catalog=await call("session");
-    if(!catalog.localReady)throw Error("Local planning requires Ollama with "+catalog.models.Local+". Start it or restart Studio with --gemini. Preview plan still works without a model.")
+    if(!catalog.localReady)throw Error("Local planning requires Ollama with "+catalog.models.Local+". Start it or restart Studio with --gemini.")
   }
-  if(cfg.sources.length||cfg.evidenceOnly)throw Error("Choose Preview plan to use the sources you selected.");
-  if(!confirm("Use one model call now for planning? The selected model receives your goal and enabled tool descriptions. Files stay local."))return;
-  const x=await call("plan",cfg);
-  if(x.question){
-    start();$("question").textContent=x.question;$("questionCard").hidden=false;$("reply").value="";$("reply").focus();return
-  }
-  $("questionCard").hidden=true;receipt=x.config.ticket;editPlan(x.plan);showEstimate($("estimate"),x.estimate)
-});
+  if(!confirm("Allow the selected model to plan this objective? It receives your goal, source links, file column settings and tool descriptions, not file contents. Up to two planning calls may be reserved within your limit. Execution needs separate approval."))return;
+  if(sessionStorage.getItem(planningKey)&&!confirm("Replace the saved planning session? Its earlier model reservations are not refunded."))return;
+  if(sessionStorage.getItem(planningKey)){try{await call("plan_abandon",{session:sessionStorage.getItem(planningKey)})}catch{}sessionStorage.removeItem(planningKey)}
+  await showPlanning(await call("plan",cfg))
+}
+on("preview",async()=>{receipt=null;planningDraft=null;if($("flow").value==="manual")return editPlan([]);const cfg=fields();if(cfg.flow==="auto")return requestAI();const x=await call("preview",cfg);editPlan(x.plan);showEstimate($("estimate"),x.estimate)});
+on("planner",requestAI);
+async function resumePlanning(parent=null){
+  const available=(await call("plan_list",{})).filter(x=>!parent||x.parent===parent);
+  if(!available.length)throw Error("No resumable planning session.");
+  const selected=sessionStorage.getItem(planningKey);
+  const proposal=available.length===1?available[0]:available[Number(prompt(available.map((x,i)=>(i+1)+". "+x.goal+" · "+x.status+(x.session===selected?" (last opened)":"")).join("\n")))-1];
+  if(proposal)await showPlanning(await call("plan_status",{session:proposal.session}))
+}
+on("resumePlanning",()=>resumePlanning());
 on("simulate",async()=>{
-  const x=await call("preview",editing?{...current.config,plan:nodes,from:current.id}:{...fields(),plan:nodes});showEstimate($("estimate"),x.estimate)
+  const x=planningDraft?.status==="ready"?await call("plan_preview",{session:planningDraft.session,plan:nodes}):await call("preview",editing?{...current.config,plan:nodes,from:current.id}:{...fields(),plan:nodes});showEstimate($("estimate"),x.estimate)
 });
-on("closeEdit",()=>{if(editing){view("detail");render()}else start()});
+on("closeEdit",()=>{if(editing&&current){planningDraft=null;view("detail");render()}else start()});
 on("submit",async()=>{
+  if(planningDraft?.status==="ready"){
+    const x=await call("plan_commit",{session:planningDraft.session,plan:nodes});sessionStorage.removeItem(planningKey);await openRun(x.id);return
+  }
   if(editing)return change(editing,{changes:{plan:nodes}});
   const x=await call("create",{...fields(),plan:nodes,auto:$("auto").checked});
   await openRun(x.id)
@@ -250,7 +287,7 @@ function render(){
   x.tasks.forEach((t,i)=>{
     const n=x.plan[i],box=el("div",null,"task "+t.state);
     const head=el("div",null,"head");head.append(el("b",(i+1)+". "+n.role),el("span",stateLabel(t.state),"pill"));
-    box.append(head,el("small",n.tool+" · "+(n.inputs.length?"After "+n.inputs.map(k=>k+1).join(" + "):"Independent")+" → "+x.estimate.tasks[i].output),el("p",n.instruction));
+    box.append(head,el("small",n.tool+(x.estimate.tasks[i].provider?" · "+x.estimate.tasks[i].provider:"")+(t.state==="done"&&t.attempt===0?" · Reused checkpoint":"")+" · "+(n.inputs.length?"After "+n.inputs.map(k=>k+1).join(" + "):"Independent")+" → "+x.estimate.tasks[i].output),el("p",n.instruction));
     if(t.error||t.check)box.append(el("p",t.error||t.check,t.error?"danger":"quiet"));
     box.append(el("small","Attempts "+t.attempt+" · Reserved "+money(t.reserved)+" · Tokens "+(t.usage.total??"—")+(t.confidence?" · "+t.confidence:"")));
     const actions=el("div",null,"row");
@@ -275,8 +312,13 @@ function render(){
   if(!resolution.hidden){
     const failed=x.tasks.find(t=>t.state==="failed");
     const reason=failed?.error||x.events.at(-1)?.info||"Review this run.";
-    resolution.replaceChildren(el("b","Your input is needed"),el("p",reason),el("small","Edit the affected steps and create a branch for approval. The original run stays unchanged."),
-      button("Resolve in editor",()=>editPlan(x.plan,"branch")))
+    const limits=el("div",null,"grid"),callLimit=input("Total call limit",c.calls,()=>{}),budget=input("Total budget (₹)",c.money/100,()=>{}),duration=input("New execution time (seconds)",c.seconds,()=>{}),answer=input("Clarification or recovery instruction","",()=>{},true);
+    limits.append(callLimit,budget,duration);
+    resolution.replaceChildren(el("b","Your input is needed"),el("p",reason),el("small","Propose a revised team with the remaining budget. Completed compatible checkpoints are reused; the new branch needs approval."),limits,answer,
+      button("Propose AI recovery",async()=>{
+        if(!confirm("Send the goal, original plan and task status to the planning model? File contents stay local. Previous reservations count toward the new total."))return;
+        await showPlanning(await call("recover_plan",{id:x.id,version:x.version,calls:Number(callLimit.lastChild.value),money:Math.round(Number(budget.lastChild.value)*100),seconds:Number(duration.lastChild.value),answer:answer.lastChild.value}))
+      },"primary"),button("Resolve in editor",()=>{planningDraft=null;editPlan(x.plan,"branch")}),button("Resume saved proposal",()=>resumePlanning(x.id)))
   }
   const delivery=$("delivery");delivery.replaceChildren();
   if(finished){
@@ -338,15 +380,14 @@ function drawQueue(){
 }
 async function openQueue(){current=null;view("queue");window.scrollTo(0,0);await refresh()}
 on("inbox",openQueue);
-on("appendReply",()=>{
-  if(!$("reply").value.trim())throw Error("Enter an answer first.");
-  const text=$("goal").value+"\n"+$("question").textContent+"\n"+$("reply").value.trim();
-  if(text.length>4000)throw Error("Shorten the objective or your answer.");
-  $("goal").value=text;$("questionCard").hidden=true;$("goal").focus()
+on("appendReply",async()=>{
+  if(!planningDraft||!$("reply").value.trim())throw Error("Enter an answer first.");
+  const settings={group:$("replyGroup").value,amount:$("replyAmount").value,unit:$("replyUnit").value};
+  await showPlanning(await call("plan_answer",{session:planningDraft.session,answer:$("reply").value.trim(),settings}))
 });
-on("skipReply",()=>{$("questionCard").hidden=true});
+on("skipReply",async()=>{if(planningDraft)await call("plan_abandon",{session:planningDraft.session});sessionStorage.removeItem(planningKey);planningDraft=null;$("questionCard").hidden=true});
 on("stop",async()=>{if(home?.stopped){await call("enable",{});return refresh()}if(confirm("Stop all active Studio runs in this browser workspace?")){await call("stop",{});if(current)await openRun(current.id);else await refresh()}});
-on("save",async()=>{const name=prompt("Template name");if(name){const value=editing?{...current.config,plan:nodes}:{...fields(),plan:nodes};delete value.source;delete value.ticket;await call("save",{kind:"template",name,value});await refresh();$("editorTitle").textContent="Saved · "+name}});
+on("save",async()=>{const name=prompt("Template name");if(name){const value=planningDraft?{...planningDraft.config,plan:nodes}:editing?{...current.config,plan:nodes}:{...fields(),plan:nodes};delete value.source;delete value.ticket;await call("save",{kind:"template",name,value});await refresh();$("editorTitle").textContent="Saved · "+name}});
 on("remember",()=>{const prefs=home.stored.filter(s=>s.kind==="memory");if(!prefs.length)return inspect("Preferences","Add a preference in Library first.");const k=prompt(prefs.map((x,i)=>(i+1)+". "+x.name).join("\n"));if(prefs[k-1])$("goal").value+="\n"+JSON.parse(prefs[k-1].data)});
 async function library(){
   current=null;await refresh();view("saved");window.scrollTo(0,0);

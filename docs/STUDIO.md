@@ -80,7 +80,7 @@ dark and light mode. Select **New objective** to design a run.
 
 ## First runs
 
-- Select **New objective**, **Try a guided example**, **Preview plan**, **Create run**, and **Approve version 1**.
+- Select **New objective**, **Try a guided example**, **Plan objective**, **Create run**, and **Approve version 1**.
   Review the files after completion. The sample produces East 5.00 and West 17.00,
   with one excluded record. The workbook has totals and source records.
 - Upload a UTF-8 TXT file with lines such as “Action: Mira will send the draft on Friday.”
@@ -89,11 +89,18 @@ dark and light mode. Select **New objective** to design a run.
 - Choose **Python + tests** with a model configured. The developer writes solution.py,
   the tester receives the source and writes test_solution.py, and the reviewer checks
   Python syntax. The files are untested. No generated code runs on the host.
-- **Preview plan** uses local suggestions and template settings. **Ask AI to plan**
-  spends one model request after confirmation and does not accept attached files.
-  Use **Build team** for manual tasks. Assign upstream numbers in the order shown.
-  The API uses zero-based indexes. Configure unit and columns for CSV files.
-  The local data summary is deterministic. Read the tasks before approving.
+- **AI-selected team** is the default. **Plan objective** and **Ask AI to plan**
+  ask the selected model to interpret the goal and build a typed dependency graph
+  from enabled tools. The server validates the proposal and can request one
+  correction within the call and money limits. Guided starting points and
+  **Build team** remain explicit alternatives, not automatic fallbacks.
+- Attach CSV/TXT files if needed. Planning sees only the objective, file presence,
+  column settings and supplied source arguments, not file contents. Select the
+  allowed provider set in model settings; each AI task may choose a permitted
+  provider. File-derived results may only feed a local model.
+- Review the proposed roles, dependencies, model routes, reservations and
+  exposure. Edit tasks if needed. Create the run and explicitly approve execution.
+  The API uses zero-based task indexes.
 - Click a graph node to focus its task. Inspect the stored output and check label.
   A branch inherits finished checkpoints whose tasks and ancestors did not change.
   Change the affected step to rerun its dependants. Inspections show intermediate
@@ -111,8 +118,22 @@ dark and light mode. Select **New objective** to design a run.
   historical closes. Choose **Collect evidence only** for a model-free run.
   Preview the exact sources before creating the run. A blank source list with
   evidence-only enabled uses web search. Network access is still required.
-- If the AI planner asks a question, add your answer to the objective and
-  explicitly request a new plan. Each planning attempt uses a model request.
+- If the planner needs clarification, answer in the question card and select
+  **Continue planning**. The server persists the question, response, goal,
+  reservation and permissions for up to 24 hours. Resume a saved proposal after
+  reloading the tab. Abandoning a proposal does not refund model reservations.
+- An agent may request clarification during execution. It blocks rather than
+  guessing or automatically retrying. For a blocked run, choose **Propose AI
+  recovery**, explain what is missing (if necessary), and set the total call and
+  money limits. The model sees the previous plan and task status, not stored
+  outputs or raw file bytes. Athena retains identical compatible checkpoints
+  when the goal and dependencies are unchanged. Creating a recovery branch
+  carries the previous reservations forward; fresh approval is required.
+- Dynamic selection is limited to registered tools and supported provider
+  adapters. Unsupported objectives are reported instead of silently replaced
+  with a predefined workflow. Model judgment remains fallible; deterministic
+  checks and source-ID validation do not establish correctness of every claim.
+  Live provider acceptance must be tested with your own credentials.
 - Open **Review queue** for pending, blocked, paused and scheduled work.
   Each external step has its own consent checkbox before approval. The SDK
   requires the reviewed zero-based external task indexes as the `external`

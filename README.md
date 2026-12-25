@@ -296,7 +296,7 @@ Expand a group to see what is available and where its limits are. For full engin
 <details>
 <summary><b>Agent orchestration and control</b></summary>
 
-- Goal input, AI-assisted planning and manual team construction.
+- Goal-driven team planning by default, persistent clarification, per-task model selection, typed handoffs and approval-gated recovery; guided and manual alternatives.
 - Dependency graphs, parallel task execution and typed handoffs.
 - Approval, pause, resume, cancellation and blocker inspection.
 - Branching, partial reruns and event replay.

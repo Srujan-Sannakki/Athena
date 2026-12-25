@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Phase 1 orchestration: dynamic default goal planning, persistent clarification and planning receipts, per-agent model selection, typed integration and handoff events, and AI-proposed recovery with compatible checkpoint reuse, cumulative reservations and fresh approval. Added regression coverage for clarification, unsupported goals, recovery and file privacy.
+
 - Restyled Studio with a near-black plum palette, lavender gradients, violet surfaces and blue primary actions, plus a coordinated light theme.
 
 - Introduced the Athena Command Center with live workspace run counts, search and filters, a searchable agent directory, tool performance, run details and light/dark themes. Fixed file attachment selection.

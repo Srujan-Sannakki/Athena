@@ -5,9 +5,9 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | Story | Status | Evidence or gap |
 |---|---|---|
 | US-1.1 Describe a goal in plain language | Implemented | Goal input and UTF-8 CSV/TXT validation, 5 MiB limit |
-| US-1.2 Get asked when something is unclear | Partial | CSV input questions and model clarification with editable answers. Live provider coverage pending |
-| US-1.3 Know early what Athena can’t do | Partial | Disabled tools rejected. Unsupported intent detection is incomplete |
-| US-2.1 Get a proposed team for my goal | Partial | Model planning and typed team suggestions. Live model planning untested |
+| US-1.2 Get asked when something is unclear | Partial | Durable multi-turn planning clarification, resumable questions and cumulative reservations. Live provider coverage pending |
+| US-1.3 Know early what Athena can’t do | Partial | Typed catalog validation, explicit unsupported response and bounded correction. LLM unsupported intent detection remains imperfect |
+| US-2.1 Get a proposed team for my goal | Partial | Default goal-driven model planner generates arbitrary validated dependency graphs from the registered catalog. Live model planning untested |
 | US-2.2 See the plan as a dependency graph | Implemented | Graph and typed backward-only dependencies |
 | US-2.3 Know the cost and data exposure up front | Partial | Data categories and reservations shown. Estimates are not provider bills |
 | US-3.1 Edit before running | Implemented | Manual task edits, connections and ordering |
@@ -15,13 +15,13 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-3.3 Pause, resume, cancel | Implemented | Pause, resume, cancel and late-result fencing |
 | US-3.4 Approve sensitive actions | Partial | Review queue and version-specific consent per external task. Outbound mutations unavailable |
 | US-4.1 Parallel work | Implemented | Parallel worker claims gated by prior completion |
-| US-4.2 Agents hand off work to each other | Implemented | Typed outputs scoped to explicit inputs |
-| US-4.3 Agents ask for help or flag problems | Partial | Blocker events and human comments. No agent-led clarification loop |
+| US-4.2 Agents hand off work to each other | Implemented | Typed outputs scoped to explicit inputs; integration tasks and handoff events |
+| US-4.3 Agents ask for help or flag problems | Partial | Agent clarification protocol blocks execution and permits a human-guided recovery proposal. Live provider coverage pending |
 | US-5.1 Agents do real work with tools | Partial | Files, APIs and web tools. No generated Python execution sandbox |
 | US-5.2 Least-privilege permissions | Partial | Tool allowlist, task-scoped data, untested code fallback. No sandbox runtime |
 | US-5.3 Connect my own tools | Partial | Opt-in JSON MCP and GET adapters. No streaming or live interoperability test |
 | US-6.1 Every output is checked | Partial | Decimal checks and exact marked quotations. Open-ended outputs stay drafts |
-| US-6.2 One correction, then a human | Partial | One correction for invalid generated output. Downstream verification does not rewrite earlier steps |
+| US-6.2 One correction, then a human | Partial | Bounded planner correction, blocked-run AI recovery, checkpoint reuse and new approval. No autonomous rewrite of approved steps |
 | US-6.3 Never fake a pass | Implemented | Separate verified totals, drafts, source excerpts and untested labels |
 | US-7.1 Watch the team work | Partial | Live graph and event feed. Limited agent messages |
 | US-7.2 Inspect any task | Implemented | Task detail, checkpoints, inputs, failures and attempts |
@@ -32,7 +32,7 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-9.1 Set a budget | Partial | Call, agent, time and fixed reservation caps. No guaranteed provider invoice cap |
 | US-9.2 Track spending live | Partial | Reservations and reported tokens. No invoice reconciliation |
 | US-10.1 Use different models | Partial | Gemini, OpenAI, Claude and Ollama adapters. Live credentials untested |
-| US-10.2 Right model for the job | Partial | Optional local routing for writing and test generation. No measured quality optimizer |
+| US-10.2 Right model for the job | Partial | Per-task provider selection within an authorized model set and optional local routing. No measured quality optimizer |
 | US-11.1 Shared project memory | Partial | Current run dependencies and branches. No automatic project retrieval |
 | US-11.2 Learn across runs | Partial | Editable, removable preferences inserted explicitly. No automatic learning |
 | US-12.1 Download finished work | Implemented | ZIP files with status, checks, usage and reservations |

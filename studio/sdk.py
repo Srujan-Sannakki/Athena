@@ -26,6 +26,18 @@ class Athena:
     def create(self,goal,**options):
         return self.post("create",goal=goal,**options)
 
+    def plan(self,goal,**options):
+        return self.post("plan",goal=goal,**options)
+
+    def answer(self,proposal,answer,**settings):
+        return self.post("plan_answer",session=proposal["session"],answer=answer,settings=settings)
+
+    def recover(self,run,**limits):
+        return self.post("recover_plan",id=run["id"],version=run["version"],**limits)
+
+    def commit(self,proposal,plan=None):
+        return self.post("plan_commit",session=proposal["session"],plan=plan)
+
     def status(self,job):
         return self.client.get("jobs/"+job).raise_for_status().json()
 
