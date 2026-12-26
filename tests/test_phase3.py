@@ -249,7 +249,7 @@ class Phase3Tests(unittest.TestCase):
             update("a", "rate", {"id": job["id"], "version": 1, "rating": 5, "task": 9})
 
     def test_failed_sandbox_tests_count_against_the_author(self):
-        code = lambda cfg, instruction, *a: ("def test_a():\n    pass" if "unittest" in instruction else "def f():\n    return 1", 1, 2)
+        code = lambda cfg, instruction, *a: ("import unittest, solution\nclass T(unittest.TestCase):\n    def test_a(self): self.assertEqual(solution.f(), 2)" if "unittest" in instruction else "def f():\n    return 1", 1, 2)
         failed = {"passed": False, "exit": 1, "output": "AssertionError", "tests": 1}
         with patch.dict(os.environ, {"ATHENA_SANDBOX": "docker"}), patch.object(tools.sandbox, "run", return_value=failed):
             job, _ = self.run_job(dict(goal="g", flow="python", provider="Local"), code)

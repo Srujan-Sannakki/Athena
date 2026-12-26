@@ -221,6 +221,7 @@ def plan(request, connection, data):
         found = _status(c, request, e.get(c, owner, job["id"]))
     found["needs"] = models.mask_all([f"Task {i + 1}: {t['exposure']}" for i, t in enumerate(job["estimate"]["tasks"]) if t["external"]])
     found["issues"] = models.mask_all(job["estimate"]["issues"])
+    found["warnings"] = models.mask_all(job["estimate"].get("warnings", []))
     return found
 
 

@@ -158,7 +158,7 @@ class CodeTests(Workspace):
         self.assertIn("3 != 4", self.seen[2][2])
 
     def test_empty_tests_are_rejected_and_rewritten(self):
-        done, calls = self.run_code([True, True, True, False], {"develop": [CODE], "tests": ["def test_a():\n    pass", TESTS]})
+        done, calls = self.run_code([True, True, True, False], {"develop": [CODE], "tests": ["import unittest, solution\nclass T(unittest.TestCase):\n    def test_a(self): self.assertTrue(callable(solution.add))", TESTS]})
         self.assertEqual(done["state"], "finished")
         self.assertIn("return None", calls[1]["solution.py"])
         self.assertEqual([x[0] for x in self.seen], ["develop", "tests", "tests"])

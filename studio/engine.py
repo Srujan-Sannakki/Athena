@@ -282,7 +282,9 @@ def preview(cfg,plan,*,used_calls=None,spent=None,completed=(),ask=()):
                           tokens="~200–95,000" if model else "0",seconds="~1–45" if model else "~1–60" if tool in tools.NETWORK else "~0–5"))
     cloud = any(n["tool"] in tools.AI and route(cfg,n)["provider"]!="Local" for n in plan)
     sensitive = privacy.redact("\n".join([cfg["goal"],*(n["instruction"] for n in plan)]))[1] if cloud else {}
-    return dict(sensitive=sensitive,corrections=cfg.get("corrections",0),tasks=tasks,calls=count,cost=cost,spent=spent,used_calls=used_calls,issues=issues,
+    warnings = (["This plan packages code and tests without executing them. Choose a fresh Python plan with the Docker sandbox enabled to run tests."]
+                if any(n["tool"]=="package" for n in plan) else [])
+    return dict(warnings=warnings,sensitive=sensitive,corrections=cfg.get("corrections",0),tasks=tasks,calls=count,cost=cost,spent=spent,used_calls=used_calls,issues=issues,
                 summary=f"{len(plan)} tasks will produce "+", ".join(sorted({tools.TOOLS[n['tool']][2] for n in plan}))+
                 f". {count} total model calls reserved including {used_calls} already used, before retries. Only approved steps can run.")
 

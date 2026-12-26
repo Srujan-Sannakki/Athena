@@ -27,8 +27,8 @@ TOOLS = {
     "verify": ("Verifier", ["report"], "verified", "Independently recompute totals and check the report against the input."),
     "extract": ("Note taker", [], "actions", "Extract marked or likely action lines; inferred actions require review."),
     "citations": ("Citation checker", ["actions"], "verified", "Compare all quotations and line numbers with the original notes."),
-    "develop": ("Developer", [], "python", "Write a complete Python module. Return only Python source."),
-    "tests": ("Tester", ["python"], "tests", "Write unittest tests importing solution. Return only Python source."),
+    "develop": ("Developer", [], "python", "Write a complete Python module satisfying every objective requirement. Place the module docstring first, document public APIs, input constraints and edge cases, and use explicit type annotations where useful. Return only Python source, without tests or Markdown."),
+    "tests": ("Tester", ["python"], "tests", "Write an independent unittest.TestCase suite importing the public API from solution. Never copy or redefine its implementation. Derive expected values independently from the objective; cover its normal cases, boundaries, invalid input, and interactions. Do not merely reproduce implementation formulas. Return only Python source; keep tests discoverable by unittest."),
     "package": ("Reviewer", ["python","tests"], "untested", "Check syntax and package both files without executing generated code."),
     "write": ("Writer", [], "draft", "Write a complete Markdown deliverable that satisfies the objective."),
     "edit": ("Editor", ["draft"], "draft", "Review and improve the supplied draft against the objective."),
@@ -313,6 +313,45 @@ def perform(node, parents, cfg, text, generate):
     return result
 
 
+def validate_test_suite(tree, implementation):
+    """Static contract for an independent, discoverable test module, not a correctness proof."""
+    source = ast.parse(implementation)
+    definitions = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    implemented = {n.name for n in source.body if isinstance(n, definitions)}
+    copied = implemented & {n.name for n in tree.body if isinstance(n, definitions)}
+    if copied:
+        raise ValueError("Test module redefines implementation symbols. Import them from solution instead.")
+    solution_names, unittest_names, case_names = set(), set(), set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "solution":
+                    solution_names.add(alias.asname or alias.name)
+                if alias.name == "unittest":
+                    unittest_names.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            if node.module == "solution":
+                solution_names.update(a.asname or a.name for a in node.names if a.name != "*")
+            elif node.module == "unittest":
+                case_names.update(a.asname or a.name for a in node.names if a.name == "TestCase")
+    if not solution_names:
+        raise ValueError("Test module must import solution or explicit public functions from solution.")
+    def is_case(base):
+        return ((isinstance(base, ast.Name) and base.id in case_names) or
+                (isinstance(base, ast.Attribute) and base.attr == "TestCase"
+                 and isinstance(base.value, ast.Name) and base.value.id in unittest_names))
+    cases = [n for n in tree.body if isinstance(n, ast.ClassDef) and any(is_case(b) for b in n.bases)
+             and any(isinstance(m, ast.FunctionDef) and m.name.startswith("test") for m in n.body)]
+    if not cases:
+        raise ValueError("Tests must use a discoverable unittest.TestCase class with test methods.")
+    if not any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in solution_names
+               for case in cases for n in ast.walk(case)):
+        raise ValueError("Test cases must exercise the imported solution, not a separate implementation.")
+    if not any(isinstance(n, ast.Assert) or (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+               and n.func.attr.startswith("assert")) for case in cases for n in ast.walk(case)):
+        raise ValueError("Test cases must contain assertions about the expected behaviour.")
+
+
 def _perform(node, parents, cfg, text, generate):
     tool = node["tool"]
     arg = node["instruction"]
@@ -382,9 +421,14 @@ def _perform(node, parents, cfg, text, generate):
         return {"evidence":list(source["evidence"].values()),"check":f"{len(source['sources'])} sources read",
                 "files":{"sources.md":"\n\n".join(x["quote"]+"\n\n"+x["link"] for x in source["evidence"].values())},
                 "confidence":"Source excerpts"}
+    if tool in ("package", "run"):
+        try:
+            validate_test_suite(ast.parse(parents[1]["content"]), parents[0]["content"])
+        except (ValueError, SyntaxError) as exc:
+            raise TestsFailed("Invalid test suite: " + str(exc), 1, str(exc)) from exc
     if tool=="package":
         return {"files":{"solution.py":parents[0]["content"],"test_solution.py":parents[1]["content"]},
-                "confidence":"Untested","check":"Syntax parsed. No isolated sandbox configured. Tests were not executed."}
+                "confidence":"Untested","check":"Syntax and independent unittest structure checked. Tests were not executed in an isolated sandbox."}
     if tool in SANDBOX:
         files = {"solution.py":parents[0]["content"]}
         if tool=="run":
@@ -453,6 +497,8 @@ def _perform(node, parents, cfg, text, generate):
             functions = [n.name for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))]
             if not functions or (tool=="tests" and not any(n.startswith("test") for n in functions)):
                 raise ValueError("Missing required Python function or test case.")
+            if tool == "tests":
+                validate_test_suite(tree, parents[0]["content"])
             return {"content":output,"check":"Syntax only · untested"}
         output = guard.clean_output(output,[x["link"] for x in evidence])
         if tool=="synthesize" and not evidence:

@@ -231,6 +231,7 @@ function showEstimate(target,estimate){
     box.append(el("p","Ollama model "+catalog.models.Local+" was unavailable at sign-in. Start the model before approval or use evidence-only research.","danger"))
   }
   for(const issue of estimate.issues)box.append(el("p",issue,"danger"));
+  for(const warning of estimate.warnings||[])box.append(el("p",warning,"danger"));
   target.replaceChildren(box)
 }
 function editPlan(plan,mode=false){

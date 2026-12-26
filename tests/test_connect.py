@@ -194,6 +194,13 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(self.call("result", {"run_id": found["run_id"]})["files"][0]["content"], "A complete draft.")
         self.assertEqual([r["run_id"] for r in self.call("runs")["runs"]], [found["run_id"]])
 
+    def test_python_plan_warns_when_tests_are_not_executed(self):
+        with patch.dict(os.environ, {"ATHENA_SANDBOX": ""}):
+            found = self.call("plan", {"goal": "Create a Python module.", "kind": "python"})
+        self.assertIn("without executing", found["warnings"][0])
+        self.assertEqual(found["state"], "pending")
+        self.assertEqual(found["tasks"][-1]["tool"], "package")
+
     def test_external_steps_are_listed(self):
         found = self.call("plan", {"goal": "Compare tides", "kind": "research"})
         self.assertIn("DuckDuckGo", found["needs"][0])

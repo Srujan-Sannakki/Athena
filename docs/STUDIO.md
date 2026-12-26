@@ -107,8 +107,7 @@ Select **New objective** to design a run.
   or “TODO: Send the draft | Owner: Mira | Due: Friday”. Likely actions in unmarked text include exact quotations and are labelled for review.
   An empty action list is blocked. Confirm inferred actions, owners and dates.
 - Choose **Python + tests** with a model configured. The developer writes solution.py,
-  the tester receives the source and writes test_solution.py, and the reviewer checks
-  Python syntax. The files are untested. No generated code runs on the host.
+  the tester receives the source and writes test_solution.py. Static checks require an imported solution, discoverable unittest cases and assertions. Without the sandbox, the package step warns before approval and labels files untested. Static checks cannot establish correctness or adequate coverage. No generated code runs on the host.
 - **AI-selected team** is the default. **Plan objective** and **Ask AI to plan**
   ask the selected model to interpret the goal and build a typed dependency graph
   from enabled tools. The server validates the proposal and can request one

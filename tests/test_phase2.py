@@ -310,7 +310,7 @@ class WorkflowTests(unittest.TestCase):
     def test_failing_tests_block_the_run_without_retry(self):
         def reply(cfg, instruction, context, evidence, correction):
             if "unittest" in instruction:
-                return "def test_a():\n    pass", 1, 2
+                return "import unittest, solution\nclass T(unittest.TestCase):\n    def test_a(self): self.assertEqual(solution.f(), 2)", 1, 2
             return "def f():\n    return 1", 1, 2
 
         failed = {"passed": False, "exit": 1, "output": "AssertionError: 1 != 2", "tests": 1}

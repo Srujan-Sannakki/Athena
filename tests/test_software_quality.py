@@ -1,0 +1,58 @@
+"""Static software checks: generated Python is parsed, never run on the host."""
+import ast
+import unittest
+
+from studio import tools
+
+
+IMPLEMENTATION = "def future_value(principal, rate):\n    return principal * (1 + rate)\n"
+VALID = """import unittest as ut
+from solution import future_value as fv
+class CalculationTests(ut.TestCase):
+    def test_reference(self):
+        self.assertAlmostEqual(fv(100, .05), 105)
+"""
+
+
+class SoftwareQualityTests(unittest.TestCase):
+    def test_independent_unittest_is_accepted(self):
+        tools.validate_test_suite(ast.parse(VALID), IMPLEMENTATION)
+        tools.validate_test_suite(ast.parse(
+            "from unittest import TestCase\nimport solution as s\n"
+            "class T(TestCase):\n    def test_value(self): self.assertEqual(s.future_value(1, 0), 1)"
+        ), IMPLEMENTATION)
+
+    def test_duplicate_implementation_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "redefines"):
+            tools.validate_test_suite(ast.parse(IMPLEMENTATION + VALID), IMPLEMENTATION)
+
+    def test_unittest_runner_cannot_discover_bare_functions(self):
+        with self.assertRaisesRegex(ValueError, "discoverable"):
+            tools.validate_test_suite(ast.parse(
+                "from solution import future_value\ndef test_value(): assert future_value(1, 0) == 1"
+            ), IMPLEMENTATION)
+
+    def test_suite_must_use_the_imported_solution(self):
+        for bad, reason in (
+            ("import unittest\nclass T(unittest.TestCase):\n    def test_a(self): self.assertTrue(True)", "import solution"),
+            ("import unittest, solution\nclass T(unittest.TestCase):\n    def test_a(self): self.assertTrue(True)", "exercise"),
+            ("import unittest, solution\nclass T(unittest.TestCase):\n    def test_a(self): solution.future_value(1, 0)", "assertions"),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                tools.validate_test_suite(ast.parse(bad), IMPLEMENTATION)
+
+    def test_tester_retries_invalid_model_response(self):
+        node = tools.build("python", "test", False)[1]
+        bad = IMPLEMENTATION + VALID
+        with self.assertRaisesRegex(ValueError, "redefines"):
+            tools.perform(node, [{"content": IMPLEMENTATION}], {"goal": "test"}, "", lambda *_: bad)
+        self.assertEqual(tools.perform(node, [{"content": IMPLEMENTATION}], {"goal": "test"}, "", lambda *_: VALID)["content"], VALID.strip())
+
+    def test_package_rechecks_legacy_artifacts(self):
+        node = {"tool": "package", "instruction": "package"}
+        with self.assertRaises(tools.TestsFailed) as rejected:
+            tools.perform(node, [{"content": IMPLEMENTATION}, {"content": IMPLEMENTATION + VALID}], {}, "", lambda *_: "")
+        self.assertEqual(rejected.exception.target, 1)
+        result = tools.perform(node, [{"content": IMPLEMENTATION}, {"content": VALID}], {}, "", lambda *_: "")
+        self.assertEqual(result["confidence"], "Untested")
+        self.assertIn("not executed", result["check"])

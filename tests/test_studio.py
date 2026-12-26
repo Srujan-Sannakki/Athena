@@ -81,7 +81,7 @@ class StudioTests(unittest.TestCase):
     def test_software(self):
         x = self.create(dict(goal="Merge date ranges",flow="python",provider="Local"))
         with patch.object(models,"complete",side_effect=[("bad(",1,2),("def merge(x): return x",1,2),
-                    ("from solution import merge\ndef test_merge(): assert merge([])==[]",1,2)]) as call:
+                    ("from solution import merge\nimport unittest\nclass T(unittest.TestCase):\n    def test_merge(self): self.assertEqual(merge([]), [])",1,2)]) as call:
             saved = self.finish(x)
             self.assertIn("syntax",call.call_args_list[1].args[-1])
             self.assertEqual(saved["tasks"][-1]["confidence"],"Untested")
