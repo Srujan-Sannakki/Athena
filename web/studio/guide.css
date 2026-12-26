@@ -1,0 +1,41 @@
+/* A contextual, accessible help drawer; no application state is changed here. */
+#workspace #studioGuide[open] {
+  position:fixed;inset:0 0 0 auto;margin:0;display:flex;flex-direction:column;
+  width:min(430px,100vw);max-width:100%;height:100dvh;max-height:100dvh;padding:0;
+  background:var(--mission-surface);color:var(--ink);border:0;border-left:1px solid var(--mission-border);
+  border-radius:18px 0 0 18px;box-shadow:-18px 0 70px #08051055;overflow:hidden;
+  animation:guide-slide .32s cubic-bezier(.2,.8,.2,1) both
+}
+#workspace #studioGuide::backdrop {background:#08051070;backdrop-filter:blur(3px)}
+#studioGuide .guide-header {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 22px;border-bottom:1px solid var(--mission-border);flex:none}
+#studioGuide .guide-header h2 {font-size:15px;letter-spacing:0;margin:0;font-weight:650}
+#studioGuide #studioGuideClose {display:grid;place-items:center;width:38px;height:38px;flex:none;margin:0;padding:0;border:1px solid var(--mission-border);background:transparent;color:var(--muted);border-radius:10px}
+#studioGuide #studioGuideClose:hover {background:var(--accent-soft);color:var(--accent)}
+#studioGuide #studioGuideScroll {min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px;scrollbar-width:thin}
+#studioGuide #studioGuideContext {font:400 clamp(26px,5vw,33px)/1.17 Marcellus,Georgia,serif;letter-spacing:-.5px;margin:0 0 9px}
+#studioGuide #studioGuideIntro {font-size:14px;line-height:1.6;color:var(--muted);margin:0 0 22px}
+#studioGuide .guide-topic {padding:0;margin:0 0 10px;background:var(--field);border:1px solid var(--mission-border);border-radius:12px;box-shadow:none;overflow:hidden}
+#studioGuide .guide-topic[open] {border-color:color-mix(in srgb,var(--accent) 38%,var(--mission-border))}
+#studioGuide .guide-topic summary {display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;padding:15px;cursor:pointer;font-size:14px;font-weight:600;color:var(--ink)}
+#studioGuide .guide-topic summary::-webkit-details-marker {display:none}
+#studioGuide .guide-topic summary::after {content:"";width:8px;height:8px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);transition:transform .2s;flex:none;margin:0 4px}
+#studioGuide .guide-topic[open] summary::after {transform:rotate(225deg)}
+#studioGuide .guide-topic summary:focus-visible {outline-offset:-3px;border-radius:10px}
+#studioGuide .guide-topic-body {padding:0 15px 15px}
+#studioGuide .guide-topic-body p {margin:0;color:var(--quiet);font-size:13px;line-height:1.65}
+#studioGuide .guide-jump {display:inline-flex;justify-content:flex-start;gap:8px;font-size:12px;padding:8px 0 2px;margin:7px 0 0;color:var(--accent);background:transparent;border:0;text-align:left}
+#studioGuide .guide-jump:hover {text-decoration:underline}
+#studioGuide .guide-jump svg {width:14px;height:14px}
+#workspace .guide-target {outline:2px solid var(--accent)!important;outline-offset:4px;animation:guide-highlight 1.6s ease-out}
+@keyframes guide-slide {from{opacity:.7;transform:translateX(100%)}to{opacity:1;transform:none}}
+@keyframes guide-highlight {0%,35%{outline-color:var(--accent);box-shadow:0 0 0 5px var(--accent-soft)}100%{box-shadow:none}}
+@media(max-width:600px) {
+ #workspace #studioGuide[open] {inset:auto 0 0;margin:0;width:100%;height:auto;max-height:88dvh;border:1px solid var(--mission-border);border-bottom:0;border-radius:20px 20px 0 0;animation:guide-sheet .3s cubic-bezier(.2,.8,.2,1) both}
+ #studioGuide .guide-header {padding:14px 18px}
+ #studioGuide #studioGuideScroll {padding:18px 18px max(22px,env(safe-area-inset-bottom))}
+}
+@keyframes guide-sheet {from{opacity:.8;transform:translateY(100%)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce) {
+ #workspace #studioGuide[open],#workspace .guide-target {animation:none!important}
+ #studioGuide *,#studioGuide *::after {transition:none!important}
+}

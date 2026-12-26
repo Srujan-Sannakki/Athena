@@ -4,13 +4,13 @@ let planningDraft=null, receipt, catalog, home, current, nodes=[], editing=false
 const api="/studio-api/";
 const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!=null)x.textContent=text;if(cls)x.className=cls;return x};
 function error(message=""){$("error").hidden=!message;$("error").textContent=message;if(message)$("error").scrollIntoView({block:"nearest"})}
-async function act(fn){
+async function act(fn,trigger){
   if(busy)return;
-  busy=true;error();
-  try{await fn()}catch(e){error(e.message)}finally{busy=false;syncForm()}
+  busy=true;error();setWorkspacePending(trigger,true);
+  try{await fn()}catch(e){error(e.message)}finally{setWorkspacePending(trigger,false);busy=false;syncForm()}
 }
-const on=(id,fn)=>$(id).onclick=()=>act(fn);
-function button(label,fn,cls){const b=el("button",label,cls);b.onclick=()=>act(fn);return b}
+const on=(id,fn)=>$(id).onclick=e=>act(fn,e.currentTarget);
+function button(label,fn,cls){const b=el("button",label,cls);b.onclick=e=>act(fn,e.currentTarget);return b}
 async function call(path,data){
   const r=await fetch(api+path,data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-Athena-Request":"1"},body:JSON.stringify(data)});
   if(r.status===401 && catalog?.signed){location.reload();throw Error("Sign in again.")}
@@ -32,15 +32,34 @@ function view(id){
     if(active)$(nav).setAttribute("aria-current","page");else $(nav).removeAttribute("aria-current");
   }
   if(id!=="detail"){$("runs").querySelector(".active")?.classList.remove("active");sidebarFingerprint=""}
-  for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue","profilePage"])$(k).hidden=k!==id}
+  for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue","profilePage"])$(k).hidden=k!==id;
+  animateWorkspaceView(id)
+}
 function start(){$("questionCard").hidden=true;planningDraft=null;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("useMemory").checked=false;$("keepMemory").checked=false;$("bestModel").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
 function money(n){return n<0?"Cost unknown":"₹"+(n/100).toFixed(2)}
 function inspect(title,data){$("inspectTitle").textContent=title;$("contents").textContent=typeof data==="string"?data:JSON.stringify(data,null,2);$("inspect").showModal()}
 on("print",()=>window.print());
 on("dismiss",()=>$("inspect").close());
+function setWorkspaceConnection(connected){
+  const status=$("refreshStatus"),label=connected?"Connected":"Disconnected";
+  if(connected)status.dataset.lastRefresh=new Date().toLocaleString([], {dateStyle:"medium",timeStyle:"medium"});
+  status.title=status.dataset.lastRefresh
+    ?"Last successful refresh: "+status.dataset.lastRefresh
+    :"No successful refresh yet";
+  // Do not announce repeated successful polls to screen readers.
+  if(status.textContent!==label)status.textContent=label;
+  status.classList.toggle("connected",connected);
+  status.classList.toggle("disconnected",!connected);
+}
 async function refresh(){
-  const seq=++refreshSeq,updated=await call("home");
+  const seq=++refreshSeq;
+  let updated;
+  try{updated=await call("home")}catch(e){
+    if(seq===refreshSeq)setWorkspaceConnection(false);
+    throw e
+  }
   if(seq!==refreshSeq)return;
+  setWorkspaceConnection(true);
   if($("error").textContent==="Workspace unavailable. Check the server connection.")error();
   if(home && "Notification" in window && Notification.permission==="granted" && localStorage.getItem("athenaNotify")==="yes"){
     const previous=new Map(home.runs.map(r=>[r.id,r.state]));
@@ -52,7 +71,9 @@ async function refresh(){
   drawQueue();drawCommand();drawDirectory();
   $("stop").hidden=home.role!=="admin";
   $("role").textContent=home.role+(home.stopped?" · Execution disabled":"");
-  $("stop").textContent=home.stopped?"Enable workspace":"Stop all";
+  $("stop").textContent=home.stopped?"Enable execution":"Emergency stop";
+  $("stop").dataset.stopped=String(home.stopped);
+  $("stop").title=home.stopped?"Allow new runs again":"Cancel active runs and disable workspace execution";
   const fingerprint=JSON.stringify([home.runs,current?.id||null]);
   if(fingerprint!==sidebarFingerprint){
     sidebarFingerprint=fingerprint;
@@ -168,7 +189,7 @@ on("memorySearch",async()=>{
 });
 on("memorySave",async()=>{
   await call("memory_save",{title:$("memoryTitle").value,text:$("memoryText").value,private:$("memoryPrivate").checked});
-  $("memoryTitle").value=$("memoryText").value="";$("memoryPrivate").checked=false;await showMemory()
+  $("memoryTitle").value=$("memoryText").value="";$("memoryPrivate").checked=false;await showMemory();workspaceToast("Memory saved")
 });
 function drawUsage(){
   const u=home.usage,box=$("usage");box.replaceChildren();
@@ -191,7 +212,7 @@ on("ruleSave",async()=>{
   const lines=id=>$(id).value.split("\n").map(s=>s.trim()).filter(Boolean),whole=(id,by)=>$(id).value===""?null:Math.round(Number($(id).value)*by);
   await call("policy_save",{tools:{...home.policy.tools,...Object.fromEntries([...$("ruleTools").querySelectorAll("select")].map(s=>[s.dataset.tool,s.value]))},
     allow:lines("ruleAllow"),deny:lines("ruleDeny"),month_money:whole("ruleMoney",100),month_tokens:whole("ruleTokens",1)});
-  await refresh();drawRules();$("ruleSave").textContent="Rules saved";setTimeout(()=>$("ruleSave").textContent="Save rules",2000)
+  await refresh();drawRules();workspaceToast("Workspace rules saved")
 });
 function drawPerformance(){
   const rows=home.performance||[];
@@ -213,7 +234,7 @@ function showEstimate(target,estimate){
 }
 function editPlan(plan,mode=false){
   $("editorTitle").textContent="Edit the plan";editing=mode;nodes=structuredClone(plan);
-  view("editor");$("create").hidden=!!mode;$("auto").parentElement.hidden=!!mode;
+  view("editor");$("create").hidden=!!mode;$("editorTitle").setAttribute("aria-level",mode?"1":"2");$("auto").parentElement.hidden=!!mode;
   $("submit").textContent=mode==="revise"?"Save new version":mode==="branch"?"Create branch":"Create run";
   $("estimate").replaceChildren();drawNodes();$("editor").scrollIntoView({block:"start"})
 }
@@ -231,7 +252,7 @@ function drawNodes(){
   $("estimate").replaceChildren();$("nodes").replaceChildren();
   nodes.forEach((n,i)=>{
     const box=el("div",null,"card");box.draggable=true;
-    box.ondragstart=()=>{drag=i};box.ondragover=e=>e.preventDefault();box.ondrop=e=>{e.preventDefault();if(Number.isInteger(drag))move(drag,i);drag=null};
+    box.ondragstart=()=>{drag=i;box.classList.add("drag-lift")};box.ondragend=()=>{drag=null;box.classList.remove("drag-lift")};box.ondragover=e=>e.preventDefault();box.ondrop=e=>{e.preventDefault();if(Number.isInteger(drag))move(drag,i);drag=null};
     const top=el("div",null,"head"),info=catalog.tools[n.tool];
     top.append(el("b",(i+1)+" · "+n.tool+" → "+(info?.[2]||"disabled")),button("Move up",()=>move(i,i-1)),button("Move down",()=>move(i,i+1)),button("Remove",()=>{
       nodes.splice(i,1);for(const other of nodes)other.inputs=other.inputs.filter(d=>d!==i).map(d=>d>i?d-1:d);drawNodes()
@@ -263,7 +284,7 @@ async function showPlanning(x){
   if(x.status==="ready"){
     if(x.parent)current=await call("jobs/"+x.parent);
     editPlan(x.plan,x.parent?"recovery":false);
-    $("create").hidden=true;$("auto").parentElement.hidden=true;
+    $("create").hidden=true;$("editorTitle").setAttribute("aria-level","1");$("auto").parentElement.hidden=true;
     $("editorTitle").textContent=x.parent?"Review recovery proposal":"Review AI-selected team";
     $("submit").textContent=x.parent?"Create recovery branch":"Create run";
     showEstimate($("estimate"),x.estimate);showSelection($("estimate"),x.selection);if(x.warning)$("estimate").append(el("p",x.warning,"danger"));return
@@ -314,6 +335,7 @@ on("submit",async()=>{
 async function change(op,extra={}){
   const x=await call(op,{id:current.id,version:current.version,...extra});
   if(x)await openRun(x.id);else{start();await refresh()}
+  if(["approve","pause","resume","cancel","delete","schedule","unschedule"].includes(op))workspaceToast(({approve:"Version approved",pause:"Run paused",resume:"Run resumed",cancel:"Run cancelled",delete:"Run deleted",schedule:"Run scheduled",unschedule:"Schedule removed"})[op]);
 }
 function drawGraph(x){
   const box=$("diagram");box.replaceChildren();
@@ -472,15 +494,30 @@ on("notify",async()=>{
   if(enable && await Notification.requestPermission()!=="granted")throw Error("Allow notifications in your browser settings.");
   localStorage.setItem("athenaNotify",enable?"yes":"no");notifyLabel()
 });
+let queueFingerprint="";
 function drawQueue(){
   const runs=home.runs.filter(r=>["pending","blocked","paused"].includes(r.state));
-  $("waiting").textContent=runs.length;
+  const waiting=$("waiting"),previous=waiting.textContent;
+  waiting.textContent=runs.length;
+  if(previous!==waiting.textContent&&!workspaceReduced.matches&&waiting.animate)waiting.animate([{transform:"scale(.7)"},{transform:"scale(1.15)"},{transform:"scale(1)"}],{duration:250});
   if($("queue").hidden)return;
-  const list=$("reviewList");
-  list.replaceChildren(...runs.map(r=>button((r.state==="pending"?"Awaiting approval":r.state==="blocked"?"Needs input":"Paused")+" · v"+r.version+" — "+r.goal,()=>openRun(r.id))));
-  if(!runs.length)list.append(el("p","You’re all caught up."));
-  $("upcoming").replaceChildren(...home.schedules.map(s=>button(new Date(s.due*1000).toLocaleString()+(s.interval?" · Weekly":" · Once")+" — "+(home.runs.find(r=>r.id===s.name)?.goal||"Source run"),()=>openRun(s.name))));
-  if(!home.schedules.length)$("upcoming").append(el("p","No scheduled runs."));
+  $("queueCount").textContent=runs.length+" "+(runs.length===1?"run needs":"runs need")+" attention";
+  const fingerprint=JSON.stringify([runs,home.schedules,home.runs.map(r=>[r.id,r.goal])]);
+  if(fingerprint===queueFingerprint)return;queueFingerprint=fingerprint;
+  const list=$("reviewList"),upcoming=$("upcoming"),focused=document.activeElement?.dataset.queueId;
+  list.replaceChildren(...runs.map(r=>{
+    const row=button("",()=>openRun(r.id),"queue-item");row.dataset.queueId=r.id;
+    const copy=el("div",null,"queue-copy");copy.append(el("b",r.goal),el("small","Version "+r.version+" · "+new Date(r.created*1000).toLocaleDateString()));
+    row.append(copy,statusPill(r.state),icon("arrow"));return row;
+  }));
+  if(!runs.length)list.append(emptyPanel("You're caught up","Pending approvals, paused and blocked runs appear here.",null,"check"));
+  upcoming.replaceChildren(...home.schedules.map(s=>{
+    const row=button("",()=>openRun(s.name),"queue-item");row.dataset.queueId="scheduled-"+s.name;
+    const copy=el("div",null,"queue-copy");copy.append(el("b",home.runs.find(r=>r.id===s.name)?.goal||"Source run"),el("small",new Date(s.due*1000).toLocaleString()+" · "+(s.interval?"Weekly":"Once")));
+    row.append(copy,icon("arrow"));return row;
+  }));
+  if(!home.schedules.length)upcoming.append(emptyPanel("No scheduled runs","Schedule work from a run's details.",null,"clock"));
+  if(focused)[...list.querySelectorAll("button"),...upcoming.querySelectorAll("button")].find(b=>b.dataset.queueId===focused)?.focus({preventScroll:true});
 }
 async function openQueue(){current=null;view("queue");window.scrollTo(0,0);await refresh()}
 on("inbox",openQueue);
@@ -490,7 +527,7 @@ on("appendReply",async()=>{
   await showPlanning(await call("plan_answer",{session:planningDraft.session,answer:$("reply").value.trim(),settings}))
 });
 on("skipReply",async()=>{if(planningDraft)await call("plan_abandon",{session:planningDraft.session});sessionStorage.removeItem(planningKey);planningDraft=null;$("questionCard").hidden=true});
-on("stop",async()=>{if(home?.stopped){await call("enable",{});return refresh()}if(confirm("Stop all active Studio runs in this browser workspace?")){await call("stop",{});if(current)await openRun(current.id);else await refresh()}});
+on("stop",async()=>{if(home?.stopped){await call("enable",{});return refresh()}if(confirm("Cancel all running, queued and paused runs in this workspace and disable new execution? Cancelled runs will not resume automatically when execution is re-enabled.")){await call("stop",{});if(current)await openRun(current.id);else await refresh()}});
 on("save",async()=>{const name=prompt("Template name");if(name){const value=planningDraft?{...planningDraft.config,plan:nodes}:editing?{...current.config,plan:nodes}:{...fields(),plan:nodes};delete value.source;delete value.ticket;await call("save",{kind:"template",name,value});await refresh();$("editorTitle").textContent="Saved · "+name}});
 on("remember",()=>{const prefs=home.stored.filter(s=>s.kind==="memory");if(!prefs.length)return inspect("Preferences","Add a preference in Library first.");const k=prompt(prefs.map((x,i)=>(i+1)+". "+x.name).join("\n"));if(prefs[k-1])$("goal").value+="\n"+JSON.parse(prefs[k-1].data)});
 async function library(){
@@ -499,7 +536,7 @@ async function library(){
   $("marketplace").replaceChildren(...(home.marketplace||[]).map(kit=>{
     const card=el("div",null,"card");
     card.append(el("small",kit.kind==="tool"?"Standalone tool":"Agent team"),el("b",kit.name),el("p",kit.description),el("small",kit.tools.join(" · ")),button("Install template",async()=>{
-      await call("marketplace_install",{kit:kit.id});await library()
+      await call("marketplace_install",{kit:kit.id});await library();workspaceToast("Template installed")
     }));
     const install=card.querySelector("button");install.disabled=home.role!=="admin"||home.stored.some(x=>x.kind==="template"&&x.name===kit.name);
     if(home.stored.some(x=>x.kind==="template"&&x.name===kit.name))install.textContent="Installed";
@@ -515,8 +552,8 @@ async function library(){
         inspect("Webhook · copy the token once","POST "+location.origin+api+"hook\nX-Athena-Request: 1\nAuthorization: Bearer "+r.token+"\nIdempotency-Key: unique-event-id (optional; reuse for retries)\nBody: UTF-8 source text. Approval required.")
       }),button("Revoke webhook",()=>call("trigger",{name:item.name,revoke:true})))
     }
-    line.append(button("Open",()=>{if(item.kind==="memory"){$("prefName").value=item.name;$("pref").value=value}else{start();clearSource();loadFields(value);if(value.flow)$("flow").value=value.flow;editPlan(value.plan)}}),
-      button("Delete",async()=>{await call("save",{kind:item.kind,name:item.name});await library()}));$("shelf").append(line)
+    line.append(button("Open",()=>{if(item.kind==="memory"){$("prefName").value=item.name;$("pref").value=value;selectLibraryTab("tabSaved");$("prefName").focus()}else{start();clearSource();loadFields(value);if(value.flow)$("flow").value=value.flow;editPlan(value.plan)}}),
+      button("Delete",async()=>{await call("save",{kind:item.kind,name:item.name});await library();workspaceToast("Saved item removed")}));$("shelf").append(line)
   }
   drawPerformance();drawUsage();drawRules();await showMemory();
   $("trends").replaceChildren(...home.trends.map(t=>el("p",t.name+" · "+t.finished+"/"+t.runs+" finished · average "+money(t.cost)+" reserved · "+t.calls+" calls · rating "+(t.rating??"—"))));
@@ -543,7 +580,7 @@ function renderProfileSettings(session){
   $("profileDelete").onclick=()=>openDeleteAccount(identity);
   $("profileNotificationToggle").onclick=()=>act(async()=>{
     $("profileNotificationToggle").disabled=true;
-    try{await call("notification_settings",{enabled:!identity.notifications});renderProfileSettings(await call("session"))}
+    try{await call("notification_settings",{enabled:!identity.notifications});renderProfileSettings(await call("session"));workspaceToast("Notification preference saved")}
     catch(err){$("profileNotificationToggle").disabled=!identity.mail||!identity.verified;throw err}
   });
 }
@@ -584,7 +621,7 @@ $("deleteAccountGoogle").onclick=async()=>{
 $("deleteAccountCancel").onclick=()=>{$("deleteAccountPassword").value="";$("deleteAccountDialog").close()};
 $("deleteAccountDialog").oncancel=event=>{if($("deleteAccountSubmit").disabled)event.preventDefault()};
 $("deleteAccountDialog").onclose=()=>{$("deleteAccountPassword").value="";$("deleteAccountConfirmation").value=""};
-on("store",async()=>{await call("save",{kind:"memory",name:$("prefName").value,value:$("pref").value});await library()});
+on("store",async()=>{await call("save",{kind:"memory",name:$("prefName").value,value:$("pref").value});await library();workspaceToast("Preference saved")});
 on("library",library);
 function providerInfo(){
   const p=$("provider").value, rate=catalog.rates?.[p]??-1, prefix="ATHENA_"+p.toUpperCase();
@@ -592,7 +629,7 @@ function providerInfo(){
     "Cost unknown. Set "+prefix+"_RESERVE_PAISE or explicitly confirm free tier with "+prefix+"_FREE_TIER=1, then restart Studio.":
     rate===0?"Free tier explicitly confirmed.":"Reservation "+money(rate)+" per call.")+" Reservations are estimates, not invoices.";
 }
-initInterface();initCommand();
+initInterface();initWorkspaceUI();initStudioGuide();initCommand();
 act(async()=>{
   if(redeemScreen())return;
   try{catalog=await call("session")}catch{
@@ -633,7 +670,6 @@ setInterval(async()=>{
   if(!catalog?.signed||busy||!home)return;
   if($("commandCenter").hidden&&$("agentDirectory").hidden)return;
   try{await refresh()}catch{
-    $("refreshStatus").textContent="Connection interrupted";$("refreshStatus").classList.add("disconnected");
     error("Workspace unavailable. Check the server connection.")
   }
 },5000);

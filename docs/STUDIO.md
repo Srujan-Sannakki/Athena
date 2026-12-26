@@ -93,7 +93,10 @@ expected inputs and output type, with recorded task performance when available.
 Open a run to inspect its dependency graph, progress, model call usage,
 reserved budget, reported tokens and filterable execution log. The graph
 links to each task card. Use the theme button in the header to switch between
-dark and light mode. Select **New objective** to design a run.
+dark and light mode. The **Studio guide** (question mark) opens contextual instructions
+for the current page, including the active Library tab. Expand a topic or use
+its Find action to focus the relevant control without starting work.
+Select **New objective** to design a run.
 
 ## First runs
 

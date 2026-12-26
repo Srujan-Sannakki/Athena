@@ -24,7 +24,7 @@ ENV = {"ATHENA_PUBLIC_ORIGIN": "http://localhost", "ATHENA_SMTP_HOST": "smtp.inv
 class ProductUnitTests(unittest.TestCase):
     def test_account_deletion_is_in_profile_settings_not_library(self):
         html = (Path(__file__).resolve().parents[1] / "web" / "studio" / "index.html").read_text()
-        self.assertIn('id="profileSettings" class="profile"', html)
+        self.assertRegex(html, r'<div class="profile account-card">.*?<button[^>]*id="profileSettings"[^>]*aria-label="Profile settings"[^>]*data-icon="settings"')
         library, profile = html.split('<section id="saved" hidden>', 1)[1].split('<section id="profilePage"', 1)
         self.assertNotIn('id="profileDelete"', library)
         self.assertNotIn("accountSettings", library)

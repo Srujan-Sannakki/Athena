@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><link rel="stylesheet" href="welcome.css"><script defer src="interface.js"></script><script defer src="login.js"></script><script defer src="welcome.js"></script><script defer src="command.js"></script><script defer src="studio.js"></script>
+<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><link rel="stylesheet" href="welcome.css"><link rel="stylesheet" href="mission.css?v=workspace-5"><link rel="stylesheet" href="workspace-ui.css?v=workspace-4"><link rel="stylesheet" href="guide.css?v=1"><script defer src="interface.js?v=workspace-6"></script><script defer src="login.js"></script><script defer src="welcome.js"></script><script defer src="command.js?v=workspace-5"></script><script defer src="mission.js?v=workspace-3"></script><script defer src="workspace-ui.js?v=workspace-3"></script><script defer src="guide.js?v=2"></script><script defer src="studio.js?v=workspace-6"></script>
 </head>
 <body>
 <section id="welcome" class="welcome" aria-labelledby="welcomeTitle" hidden>
@@ -225,40 +225,57 @@ finally:
 <button id="scrim" aria-label="Close navigation" hidden></button>
 <aside id="sidebar">
   <div class="brand"><svg width="36" height="38" viewBox="0 0 40 42" aria-hidden="true"><path fill="#739eff" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/><path fill="#b9d3ff" d="M20 1 0 38 10 34 24 9Z"/><path fill="#fff" d="m19 23 6 11-10-4Z"/></svg>Athena <span>Studio</span><button id="closeMenu" aria-label="Close sidebar" data-icon="x"></button></div>
-  <nav aria-label="Workspace navigation"><button id="command" data-icon="dashboard">Command center</button><button id="new" data-icon="plus">New objective</button><button id="inbox" data-icon="inbox">Review queue <span id="waiting">0</span></button><button id="directory" data-icon="network">Agent directory</button><button id="library" data-icon="library">Library</button><button id="join" hidden data-icon="users">Join workspace</button></nav>
+  <nav aria-label="Workspace navigation">
+    <button id="new" data-icon="plus">New objective</button>
+    <div class="nav-caption">Workspace</div>
+    <button id="command" data-icon="dashboard">Command center</button>
+    <button id="inbox" data-icon="inbox">Review queue <span id="waiting">0</span></button>
+    <div class="nav-caption">Resources</div>
+    <button id="directory" data-icon="network">Agent directory</button>
+    <button id="library" data-icon="library">Library</button>
+    <button id="join" hidden data-icon="users">Join workspace</button>
+  </nav>
   <div class="recent"><h2>Recent runs</h2><div id="runs"></div></div>
-  <footer><button id="notify" data-icon="bell">Enable notifications</button><button class="danger" id="stop">Stop all</button>
-  <button id="logout" data-icon="exit">Sign out</button><button type="button" id="profileSettings" class="profile" aria-label="Profile settings" title="Profile settings"><b aria-hidden="true">A</b><span class="profile-copy"><span id="accountName">My workspace</span><small id="role"></small></span><span class="profile-gear" data-icon="settings" aria-hidden="true"></span></button></footer>
+  <footer><button id="notify" data-icon="bell">Enable notifications</button><button class="danger" id="stop" title="Cancel active runs and disable workspace execution" hidden>Emergency stop</button>
+  <button id="logout" data-icon="exit">Sign out</button><div class="profile account-card"><b aria-hidden="true">A</b><span class="profile-copy"><span id="accountName">My workspace</span><small id="role"></small></span><button type="button" id="profileSettings" aria-label="Profile settings" title="Profile settings" data-icon="settings"></button></div></footer>
 </aside>
 <main>
-<header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">Command center</strong><span class="online">Local workspace</span><button id="theme" aria-label="Switch to light theme" title="Switch theme" data-icon="sun"></button><button id="help" aria-label="Studio guide" data-icon="help"></button></header>
+<header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">Command center</strong><span class="online">Local workspace</span><button id="theme" type="button" role="switch" aria-label="Dark mode" aria-checked="true" title="Switch to light mode"><span class="theme-option theme-light" data-icon="sun" aria-hidden="true"></span><span class="theme-option theme-dark" data-icon="moon" aria-hidden="true"></span></button><button id="help" type="button" aria-label="Studio guide" title="Help for this page" aria-haspopup="dialog" aria-controls="studioGuide" aria-expanded="false" data-icon="help"></button></header>
 <article>
 <div role="alert" id="error" hidden></div>
 <div id="questionCard" class="card" hidden>
 <h2>Clarify your objective</h2><label><span id="question"></span><textarea rows="3" id="reply" maxlength="1500" placeholder="Type your answer here"></textarea></label>
 <details><summary>Optional file analysis settings</summary><div class="grid"><label>Grouping column<input id="replyGroup"></label><label>Amount column<input id="replyAmount"></label><label>Unit<input id="replyUnit"></label></div></details>
 <div class="row"><button class="primary" id="appendReply">Continue planning</button><button id="skipReply">Abandon proposal</button></div><small id="planningUsage"></small></div>
-<section id="commandCenter" hidden>
-<div class="page-intro">
- <div><h1>Command center</h1><p>Coordinate your agents, review decisions and track every run.</p></div>
- <button class="primary" id="commandNew" data-icon="plus">New objective</button>
-</div>
-<div class="command-metrics" id="commandMetrics" aria-label="Run totals"></div>
-<div class="command-layout">
- <div class="command-panel">
-  <div class="panel-heading"><div><h2>Run activity</h2><p>All runs in this workspace</p></div><span id="refreshStatus" role="status" class="live-label">Connecting</span></div>
-  <div class="run-filters"><label class="sr" for="runSearch">Search runs</label><div class="search-control"><span data-icon="search"></span><input id="runSearch" placeholder="Search objectives…" type="search" autocomplete="off"></div><label class="sr" for="runFilter">Filter runs</label><select id="runFilter"><option value="all">All states</option><option value="active">Active</option><option value="review">Needs review</option><option value="finished">Completed</option><option value="cancelled">Cancelled</option></select></div>
-  <div class="run-table" id="commandRuns" aria-label="Filtered runs"></div>
- </div>
- <div class="command-stack">
-  <div class="command-panel"><div class="panel-heading"><div><h2>Workspace health</h2><p>Current configuration</p></div><span data-icon="pulse" class="panel-icon"></span></div><div id="workspaceHealth"></div></div>
-  <div class="command-panel"><div class="panel-heading"><div><h2>Run distribution</h2><p>Current workspace history</p></div><span data-icon="data" class="panel-icon"></span></div><div id="runDistribution"></div></div>
- </div>
-</div>
-<div class="command-layout secondary-layout">
- <div class="command-panel"><div class="panel-heading"><div><h2>Tool performance</h2><p>Recorded task completions</p></div><button id="openDirectory" data-icon="arrow" class="text-action">All tools</button></div><div id="commandTools"></div></div>
- <div class="command-panel"><div class="panel-heading"><div><h2>Review queue</h2><p>Runs requiring your attention</p></div><button id="openQueue" data-icon="arrow" class="text-action">Open</button></div><div id="commandReview"></div></div>
-</div>
+<section id="commandCenter" hidden aria-labelledby="missionTitle">
+  <div class="mission-hero">
+    <div class="mission-celestial" aria-hidden="true"><canvas id="missionField"></canvas></div>
+    <div class="mission-copy">
+      <h1 id="missionTitle">Command center</h1>
+      <p>Give your team an objective. Review the plan.<br class="mission-break"> Stay in control from start to finish.</p>
+      <div class="mission-actions"><button class="primary" id="commandNew" data-icon="plus">New objective <span aria-hidden="true">↗</span></button></div>
+    </div>
+    <button id="missionMotion" type="button" aria-pressed="false" aria-label="Pause ambient motion" title="Pause ambient motion" hidden>Ⅱ</button>
+  </div>
+  <div class="mission-section-heading"><h2>Workspace overview</h2><span id="refreshStatus" role="status" class="live-label" title="Waiting for the first workspace refresh">Connecting</span></div>
+  <div class="command-metrics" id="commandMetrics" aria-label="Run totals" aria-busy="true">
+    <div class="metric-placeholder" aria-hidden="true"></div><div class="metric-placeholder" aria-hidden="true"></div><div class="metric-placeholder" aria-hidden="true"></div><div class="metric-placeholder" aria-hidden="true"></div>
+  </div>
+  <div class="mission-grid">
+    <section class="command-panel mission-review" aria-labelledby="missionReviewTitle">
+      <div class="panel-heading"><div><h2 id="missionReviewTitle">Review queue <span id="missionReviewCount" hidden></span></h2><p>Decisions that need your attention</p></div><button id="openQueue" data-icon="arrow" class="text-action">Open queue</button></div>
+      <div id="commandReview"><p class="mission-loading">Loading decisions…</p></div>
+    </section>
+    <section class="command-panel mission-runs" aria-labelledby="missionRunsTitle">
+      <div class="panel-heading"><div><h2 id="missionRunsTitle">Run activity</h2><p id="missionRunCount">Objectives in this workspace</p></div><span data-icon="pulse" class="panel-icon" aria-hidden="true"></span></div>
+      <div class="run-filters"><label class="sr" for="runSearch">Search runs</label><div class="search-control"><span data-icon="search" aria-hidden="true"></span><input id="runSearch" placeholder="Search objectives…" type="search" autocomplete="off"></div><label class="sr" for="runFilter">Filter runs</label><select id="runFilter"><option value="all">All states</option><option value="active">Active</option><option value="review">Needs review</option><option value="finished">Completed</option><option value="cancelled">Cancelled</option></select></div>
+      <div id="missionFilters" aria-label="Run status filters" role="group" hidden></div>
+      <div class="run-table" id="commandRuns" aria-label="Filtered runs"><p class="mission-loading">Loading run history…</p></div>
+    </section>
+    <section class="command-panel mission-health" aria-labelledby="missionHealthTitle"><div class="panel-heading"><div><h2 id="missionHealthTitle">Workspace configuration</h2><p>Execution and available resources</p></div><span data-icon="settings" class="panel-icon" aria-hidden="true"></span></div><div id="workspaceHealth"></div></section>
+    <section class="command-panel mission-distribution" aria-labelledby="missionDistributionTitle"><div class="panel-heading"><div><h2 id="missionDistributionTitle">Run distribution</h2><p>Retained workspace history</p></div><span data-icon="data" class="panel-icon" aria-hidden="true"></span></div><div id="runDistribution"></div></section>
+    <section class="command-panel mission-tools" aria-labelledby="missionToolsTitle"><div class="panel-heading"><div><h2 id="missionToolsTitle">Tool performance</h2><p>Recorded task completions</p></div><button id="openDirectory" data-icon="arrow" class="text-action">All tools</button></div><div id="commandTools"></div></section>
+  </div>
 </section>
 <section id="agentDirectory" hidden>
 <div class="page-intro"><div><h1>Agent directory</h1><p>Explore the tools and roles Athena can assign to your team.</p></div><button id="buildCustom" class="primary" data-icon="plus">Build a team</button></div>
@@ -266,11 +283,11 @@ finally:
 <div id="directoryGrid"></div>
 </section>
 <section id="create" hidden>
-<div class="hero">
-<h1>New objective</h1>
-<p>Describe the outcome, then build and approve your agent team.</p>
+<div class="page-intro workspace-intro">
+<div><h1>New objective</h1>
+<p>Describe the outcome, then build and approve your agent team.</p></div>
 </div>
-<div class="card composer">
+<div class="objective-layout"><div class="objective-main"><div class="card composer">
 <label for="goal" class="sr">Your objective</label>
 <textarea id="goal" maxlength="4000" rows="3" placeholder="Describe your objective, expected output, and any constraints…"></textarea>
 <div id="attachment" hidden><span data-icon="file" id="filename"></span><button id="removeFile" data-icon="x" aria-label="Remove file"></button></div>
@@ -284,7 +301,10 @@ finally:
 </div>
 </div>
 <p id="guide" hidden>Preview the sample, review the five tasks, then create and approve your run. Open the completed files to check the numbers.</p>
-<div class="section-heading"><h2>Run settings</h2><button id="sample" data-icon="play">Try a guided example</button></div>
+<div class="alternatives"><span>Or start with</span><button id="manual" data-icon="users">Build team</button><button id="planner" data-icon="magic">Ask AI to plan</button><button id="resumePlanning">Resume planning</button></div>
+<div class="section-heading"><h2>Quick start</h2><button id="seeAll" data-icon="arrow">View library</button></div>
+<div id="quick"></div>
+</div><section class="objective-settings" aria-label="Run settings"><div class="section-heading"><h2>Run settings</h2><button id="sample" data-icon="play">Try a guided example</button></div>
 <div class="card settings">
 <div class="grid triple">
 <label>Starting point<select id="flow"><option value="auto">AI-selected team</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option><option value="repository">GitHub repository analysis</option><option value="document">Document questions · local model</option><option value="compare">Compare models on one task</option></select></label>
@@ -307,18 +327,16 @@ finally:
 <label>Time limit · seconds<input id="seconds" type="number" value="300" min="1" max="7200"></label><label>Agent limit<input id="agents" type="number" min="1" max="32" value="8"></label></div>
 <label class="tick"><input type="checkbox" id="multiProvider">Allow Athena to select any configured model provider for individual agents.</label><label class="tick"><input type="checkbox" id="bestModel">Prefer the allowed model with the best measured results for each task type.</label><label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label class="tick"><input type="checkbox" id="replan">If a run is blocked by a failed result, prepare a new plan for my approval · uses planning calls</label><label>Automatic corrections · how often a rejected result goes back to its author, within the call limit<select id="corrections"><option value="0">Off</option><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select></label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
 </div>
-<div class="alternatives"><span>Or start with</span><button id="manual" data-icon="users">Build team</button><button id="planner" data-icon="magic">Ask AI to plan</button><button id="resumePlanning">Resume planning</button></div>
-<div class="section-heading"><h2>Quick start</h2><button id="seeAll" data-icon="arrow">View library</button></div>
-<div id="quick"></div>
+</section></div>
 <p class="retention">Runs expire after 30 days. Download any files you want to keep. Remembered results are kept separately in the Library until they expire or you forget them.</p>
 </section>
 <section id="editor" hidden>
 <h2 id="editorTitle">Edit the plan</h2>
 <p>Drag tasks into order or use the arrows. Enter upstream task numbers separated by commas. Dependencies must point to earlier tasks. Local tools use fixed checks. Edit their settings on the objective form.</p>
-<div id="nodes"></div><div class="row"><select aria-label="Add tool" id="addTool"></select><button id="add">+ Add task</button><button id="simulate">Check plan</button><button id="save">Save template</button></div>
+<div id="nodes"></div><div class="row editor-add"><select aria-label="Add tool" id="addTool"></select><button id="add">+ Add task</button><button id="simulate">Check plan</button><button id="save">Save template</button></div>
 <div id="estimate"></div>
 <label class="tick"><input type="checkbox" id="auto">Pre-authorize this local file run only</label>
-<div class="row"><button id="submit" class="primary">Create run</button><button id="closeEdit">Close editor</button></div>
+<div class="row editor-actions"><button id="submit" class="primary">Create run</button><button id="closeEdit">Close editor</button></div>
 </section>
 <section id="detail" hidden>
 <div class="eyebrow" id="version"></div><h1 id="title"></h1>
@@ -336,50 +354,64 @@ finally:
 <h2>Team notes</h2><div id="comments"></div><div id="feedback" class="row"></div>
 </section>
 <section id="queue" hidden>
-<div class="eyebrow">WORKSPACE</div><h1>Review queue</h1>
-<p>Check pending approvals, resolve blockers and return to paused work.</p>
-<div id="reviewList"></div><h2>Scheduled runs</h2><div id="upcoming"></div>
+<div class="page-intro workspace-intro"><div><h1>Review queue</h1><p>Check pending approvals, resolve blockers and return to paused work.</p></div></div>
+<div class="queue-layout"><section class="workspace-panel"><div class="panel-heading"><div><h2>Needs attention</h2><p id="queueCount">Pending decisions</p></div><span data-icon="inbox" class="panel-icon" aria-hidden="true"></span></div><div id="reviewList"></div></section><section class="workspace-panel"><div class="panel-heading"><div><h2>Scheduled runs</h2><p>Upcoming work</p></div><span data-icon="clock" class="panel-icon" aria-hidden="true"></span></div><div id="upcoming"></div></section></div>
 </section>
 <section id="saved" hidden>
-<h1>Workspace library</h1>
+<div class="page-intro workspace-intro"><div><h1>Workspace library</h1><p>Discover agent teams, reuse your work and manage workspace knowledge.</p></div></div>
+<div id="libraryTabs" role="tablist" aria-label="Library sections">
+<button type="button" role="tab" id="tabDiscover" aria-controls="libraryDiscover" aria-selected="true">Discover</button>
+<button type="button" role="tab" id="tabSaved" aria-controls="librarySaved" aria-selected="false" tabindex="-1">Saved items</button>
+<button type="button" role="tab" id="tabMemory" aria-controls="libraryMemory" aria-selected="false" tabindex="-1">Memory</button>
+<button type="button" role="tab" id="tabUsage" aria-controls="libraryUsage" aria-selected="false" tabindex="-1">Usage &amp; rules</button>
+</div>
+<div id="libraryDiscover" class="library-pane" role="tabpanel" aria-labelledby="tabDiscover" tabindex="0">
+
 <h2>Marketplace</h2><p>Install vetted teams and standalone tools. Every run still requires approval.</p><div id="marketplace" class="row"></div>
 <h2>Starter teams</h2><div id="gallery" class="row"></div>
+</div>
+<div id="librarySaved" class="library-pane" role="tabpanel" aria-labelledby="tabSaved" tabindex="0" hidden><section class="workspace-panel">
 <h2>Saved templates and preferences</h2>
 <div id="shelf"></div>
-<label>Preference name<input id="prefName" maxlength="80"></label>
+</section><section class="workspace-panel"><h2>Add a preference</h2><label>Preference name<input id="prefName" maxlength="80"></label>
 <label>Preference<textarea id="pref" rows="3" placeholder="Applied only when you choose to add it to an objective."></textarea></label>
-<button id="store">Save preference</button>
+<button id="store" class="primary">Save preference</button></section>
+</div>
+<div id="libraryMemory" class="library-pane" role="tabpanel" aria-labelledby="tabMemory" tabindex="0" hidden><section class="workspace-panel">
 <h2>Workspace memory</h2>
 <p id="memoryStatus"></p>
-<div class="row"><label class="sr" for="memoryQuery">Search memory</label><input id="memoryQuery" type="search" maxlength="500" placeholder="Search by meaning or keyword…"><button id="memorySearch">Search</button><button id="memoryAll">Show all</button></div>
+<div class="row memory-search"><label class="sr" for="memoryQuery">Search memory</label><input id="memoryQuery" type="search" maxlength="500" placeholder="Search by meaning or keyword…"><button id="memorySearch">Search</button><button id="memoryAll">Show all</button></div>
 <div id="memoryList"></div>
-<details><summary>Add a note</summary>
+</section><details class="workspace-panel"><summary>Add a note</summary>
 <label>Title<input id="memoryTitle" maxlength="120"></label>
 <label>What should your agents know?<textarea id="memoryText" rows="3" maxlength="2000" placeholder="Reports use British English and amounts in lakh."></textarea></label>
 <label class="tick"><input type="checkbox" id="memoryPrivate">Private: use only in runs where every model is local</label>
-<button id="memorySave">Save note</button></details>
-<h2>Model performance</h2><div id="performance"></div>
-<h2>Usage this month</h2><div id="usage"></div>
-<div id="rules" hidden><h2>Workspace rules</h2>
+<button id="memorySave" class="primary">Save note</button></details>
+</div>
+<div id="libraryUsage" class="library-pane" role="tabpanel" aria-labelledby="tabUsage" tabindex="0" hidden>
+<section class="workspace-panel"><h2>Model performance</h2><div id="performance"></div>
+</section><section class="workspace-panel"><h2>Usage this month</h2><div id="usage"></div>
+</section><section id="rules" class="workspace-panel" hidden><h2>Workspace rules</h2>
 <p>Applied when a plan is made, when it is approved and before each task starts. Ask adds an approval tick to every use of a tool.</p>
 <div id="ruleTools"></div>
 <div class="grid"><label>Read only these websites · one domain per line, empty for any<textarea id="ruleAllow" rows="3" placeholder="who.int"></textarea></label>
 <label>Never read these websites<textarea id="ruleDeny" rows="3" placeholder="example.com"></textarea></label>
 <label>Monthly spending limit · ₹<input id="ruleMoney" type="number" min="0" step=".01" placeholder="No limit"></label>
 <label>Monthly token limit<input id="ruleTokens" type="number" min="0" step="1" placeholder="No limit"></label></div>
-<button id="ruleSave">Save rules</button></div>
-<h2>History by deliverable name</h2><div id="trends"></div><h2>Tool scorecards</h2><div id="scores"></div>
+<button id="ruleSave" class="primary">Save rules</button></section>
+<section class="workspace-panel"><h2>History by deliverable name</h2><div id="trends"></div></section><section class="workspace-panel"><h2>Tool scorecards</h2><div id="scores"></div>
+</section></div>
 </section>
 <section id="profilePage" aria-labelledby="profilePageTitle" hidden>
 <div class="page-intro"><div><h1 id="profilePageTitle" tabindex="-1">Profile settings</h1><p>Manage your account, sign-in methods and preferences.</p></div></div>
 <div class="card profile-overview"><span id="profileAvatar" class="profile-avatar" aria-hidden="true">A</span><div class="profile-overview-copy"><h2 id="profileEmail">My workspace</h2><p id="profileRole">Personal account</p></div><span id="profileStatus" class="profile-status" hidden></span></div>
 <div id="profileManaged" class="card" hidden><h2>Managed workspace</h2><p>Your workspace membership is managed by your administrator.</p></div>
 <div id="profilePersonal">
-<div class="card profile-panel"><h2>Account &amp; security</h2>
+<div class="card profile-panel"><h2><span data-icon="settings" aria-hidden="true"></span> Account &amp; security</h2>
 <div class="profile-setting-row"><div><h3>Email verification</h3><p id="profileEmailState"></p></div><button id="profileEmailVerify" type="button" hidden>Verify email</button></div>
 <div class="profile-setting-row"><div><h3>Google sign-in</h3><p id="profileGoogleState"></p></div><button id="profileGoogleLink" type="button" hidden>Link Google account</button></div>
 </div>
-<div class="card profile-panel"><h2>Notifications</h2>
+<div class="card profile-panel"><h2><span data-icon="bell" aria-hidden="true"></span> Notifications</h2>
 <div class="profile-setting-row"><div><h3>Email notifications</h3><p id="profileNotificationState">Receive an email when a run finishes or needs attention.</p></div><button id="profileNotificationToggle" type="button" role="switch" aria-label="Email notifications" aria-checked="false"><span class="profile-switch-track" aria-hidden="true"><span></span></span><span id="profileNotificationLabel">Off</span></button></div>
 </div>
 <div class="card profile-panel profile-danger"><h2>Danger zone</h2>
@@ -388,7 +420,12 @@ finally:
 </div>
 </section>
 </article>
+<div id="workspaceToasts" role="status" aria-live="polite" aria-atomic="false"></div>
 </main>
+<dialog id="studioGuide" aria-labelledby="studioGuideTitle">
+  <div class="guide-header"><h2 id="studioGuideTitle">Studio guide</h2><button type="button" id="studioGuideClose" data-icon="x" aria-label="Close Studio guide" autofocus></button></div>
+  <div id="studioGuideScroll"><h3 id="studioGuideContext"></h3><p id="studioGuideIntro"></p><div id="studioGuideTopics"></div></div>
+</dialog>
 <dialog id="inspect"><button id="print">Print or save PDF</button><button id="dismiss">Close</button><h2 id="inspectTitle"></h2><pre id="contents"></pre></dialog>
 </div><dialog id="googleLinkDialog"><form id="googleLinkForm"><h2>Link your Google account</h2><p>Confirm your current password. Use a Google account with the same email address.</p><label>Current password<input id="googleLinkPassword" type="password" autocomplete="current-password" required></label><div class="row"><button type="submit" class="primary">Continue</button><button type="button" id="googleLinkCancel">Cancel</button></div></form></dialog>
 <dialog id="verifyEmailDialog"><form id="verifyEmailForm"><h2>Verify your email</h2><p>Send a code to your account email, then enter it below.</p><label>Verification code<input id="verifyEmailCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label><p id="verifyEmailMessage" role="status"></p><div class="row"><button type="submit" class="primary" id="verifyEmailSubmit">Verify email</button><button type="button" id="verifyEmailSend">Send code</button><button type="button" id="verifyEmailCancel">Cancel</button></div></form></dialog>

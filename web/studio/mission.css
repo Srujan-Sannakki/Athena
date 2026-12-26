@@ -1,0 +1,197 @@
+/* Authenticated shell and Command Center only. The public welcome and gate retain their styles. */
+#workspace {
+  --mission-gold:#f2c879;--mission-gold-ink:#23142c;--mission-pink:#e58fa6;
+  --mission-border:#3a2b4b;--mission-surface:#1b1428;--mission-faint:#aa98c2;
+  --rail:232px;
+}
+#workspace > main {
+  background:radial-gradient(ellipse at 92% 0%,#34204b55,transparent 46%),#120d1e;
+  min-width:0;
+}
+#workspace #sidebar {
+  background:linear-gradient(155deg,#1b1228,#100c1a 65%);border-color:#34263f;
+  padding:0 15px;scrollbar-width:thin;
+}
+#workspace .brand {font:400 24px/1 Marcellus,Georgia,serif;min-height:82px;letter-spacing:-.8px;padding:0 7px}
+#workspace .brand span {font:400 14px/1.2 system-ui,sans-serif;letter-spacing:-.2px}
+#workspace #sidebar nav {gap:3px}
+#workspace #sidebar nav button {font-size:13px;min-height:43px;gap:11px;padding:10px 12px}
+#workspace #sidebar nav button svg {width:18px;height:18px}
+#workspace .nav-caption {font-size:10px;font-weight:650;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:18px 12px 5px}
+#workspace #new {background:transparent;border:1px solid #b79a624f;color:var(--mission-gold);box-shadow:none;justify-content:flex-start;margin:0 0 4px}
+#workspace #new:hover,#workspace #new.active {background:#b79a6220;border-color:var(--mission-gold);outline:none}
+#workspace #new:focus-visible {outline:2px solid var(--mission-gold);outline-offset:3px}
+#workspace #sidebar nav button.active:not(#new) {background:#30213e;color:#f2dfff;box-shadow:inset 2px 0 #d7a6ed}
+#workspace #waiting {margin-left:auto;min-width:21px;text-align:center;border-radius:5px;font-size:11px}
+#workspace .recent {border-color:var(--mission-border);margin-top:25px;padding-top:19px}
+#workspace .recent h2 {margin-bottom:12px;font-size:10px;letter-spacing:.13em}
+#workspace #runs button {font-size:12px;border-radius:8px;padding-top:9px;padding-bottom:9px}
+#workspace #runs:empty:before {font-size:12px;color:var(--muted);line-height:1.6}
+#workspace #sidebar footer {padding-top:10px;border-top:1px solid var(--mission-border)}
+#workspace #sidebar footer button:not(.profile) {font-size:12px;min-height:37px;padding:8px 10px}
+#workspace #profileSettings.profile {background:#21172e;border-radius:10px;margin-top:8px}
+#workspace > main > header {height:61px;padding:0 27px;background:#130e20ed;border-color:var(--mission-border);gap:12px}
+#workspace > main > header strong {font-weight:650}
+#workspace > main > header .online {font-size:11px;background:#1f182d;border:1px solid var(--mission-border);padding:5px 9px;border-radius:6px}
+#workspace > main > header button {width:34px;height:34px;border:1px solid transparent;border-radius:8px}
+#workspace > main > header button:hover {border-color:var(--mission-border)}
+#workspace > main:has(#commandCenter:not([hidden])) > article {width:calc(100% - 56px);max-width:1440px;padding:25px 0 48px}
+#commandCenter {min-width:0}
+#commandCenter .mission-hero {
+  position:relative;isolation:isolate;display:flex;align-items:center;min-height:202px;
+  border:1px solid #68507875;border-radius:18px;overflow:hidden;padding:29px 32px;
+  background:radial-gradient(ellipse at 76% 44%,#68447760,transparent 58%),linear-gradient(115deg,#21142f,#231535 56%,#171022);
+  box-shadow:inset 0 1px #e2b6ff0d,0 12px 36px #08051045;margin-bottom:25px;
+}
+#commandCenter .mission-celestial {position:absolute;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(ellipse at 78% 50%,#be99da28,transparent 41%);pointer-events:none}
+#missionField {display:block;width:100%;height:100%}
+#commandCenter .mission-celestial::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#20142ff7 0%,#20142fed 32%,#20142f80 49%,transparent 68%);pointer-events:none}
+#commandCenter .mission-copy {position:relative;z-index:1;max-width:540px}
+#commandCenter #missionTitle {font:400 clamp(33px,3.6vw,51px)/1.05 Marcellus,Georgia,serif;letter-spacing:-1.8px;color:#f6f1ff;margin:0}
+#commandCenter .mission-copy p {font-size:14px;color:#d3c2e4;margin:11px 0 19px;line-height:1.65}
+#commandCenter #commandNew,#commandCenter .empty-panel .primary {color:var(--mission-gold-ink);background:linear-gradient(120deg,#f7dba0,#edbc71);border:1px solid #f3d59a;box-shadow:0 5px 20px #f2c87924;border-radius:9px;font-weight:700;padding:11px 15px;min-height:43px}
+#commandCenter #commandNew {transform:translate(var(--mag-x,0px),var(--mag-y,0px));transition:transform .19s ease-out,box-shadow .2s}
+#commandCenter #commandNew:hover,#commandCenter .empty-panel .primary:hover {background:#ffe2a6;box-shadow:0 5px 26px #f2c8793d}
+#commandNew > span {margin-left:12px;font-size:16px;line-height:1}
+#missionMotion {position:absolute;right:12px;bottom:12px;background:#171022a8;color:#eadcf8;border:1px solid #b99ac548;border-radius:50%;width:30px;height:30px;padding:0;font-size:12px}
+#commandCenter .mission-section-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 1px 11px}
+#commandCenter .mission-section-heading h2 {font:400 21px/1.25 Marcellus,Georgia,serif;margin:0;letter-spacing:-.3px}
+#commandCenter .live-label {font-size:11px;color:var(--muted)}
+#commandCenter .live-label:before {background:var(--neutral);box-shadow:none}
+#commandCenter .live-label.connected:before {background:var(--success);box-shadow:0 0 7px var(--success)}
+#commandCenter .live-label.disconnected {color:var(--failure)}
+#commandCenter .live-label.disconnected:before {background:var(--failure);box-shadow:none}
+#commandCenter .command-metrics {gap:12px;margin-bottom:19px}
+#commandCenter .metric-card,#commandCenter .command-panel {
+  border:1px solid var(--mission-border);background:radial-gradient(ellipse at var(--spot-x,90%) var(--spot-y,0%),#b891eb0d,transparent 52%),var(--mission-surface);
+  border-radius:14px;box-shadow:inset 0 1px #e2b6ff08,0 7px 22px #08051024;
+}
+#commandCenter .metric-card {padding:14px 16px;gap:9px;min-height:112px;position:relative;transition:background .2s,border-color .2s,transform .2s}
+#commandCenter .metric-card:hover {border-color:#9d78b4;transform:translateY(-2px)}
+#commandCenter .metric-card[aria-pressed=true] {border-color:#a47ccc;box-shadow:inset 0 0 0 1px #a47ccc26}
+#commandCenter .metric-top {width:100%;font-size:12px;gap:8px;justify-content:space-between;flex-direction:row-reverse;line-height:1.3}
+#commandCenter .metric-icon {width:31px;height:31px;border-radius:9px}
+#commandCenter .metric-card strong {font:400 35px/1 Marcellus,Georgia,serif;letter-spacing:-1.2px;display:block;font-variant-numeric:tabular-nums}
+#commandCenter .metric-card small {color:var(--muted);font-size:11px;line-height:1.3}
+#commandCenter .metric-placeholder {border-radius:14px;border:1px solid var(--mission-border);min-height:112px;background:linear-gradient(110deg,var(--mission-surface) 20%,var(--soft) 50%,var(--mission-surface) 80%);background-size:200% 100%;animation:mission-shimmer 1.6s linear infinite}
+@keyframes mission-shimmer {to{background-position:-200% 0}}
+#commandCenter .mission-grid {display:grid;grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);gap:16px;align-items:start}
+#commandCenter .command-panel {padding:19px 20px;min-width:0}
+#commandCenter .mission-runs {grid-column:1;grid-row:1/span 2;min-height:365px;align-self:stretch;display:flex;flex-direction:column}
+#commandCenter .mission-runs .run-table {flex:1}
+#commandCenter .mission-runs .run-table:has(.empty-panel) {display:grid;place-items:center}
+#commandCenter .mission-review {grid-column:2;grid-row:1;align-self:stretch}
+#commandCenter .mission-health {grid-column:2;grid-row:2;align-self:stretch}
+#commandCenter .mission-distribution {grid-column:2;grid-row:3;align-self:stretch}
+#commandCenter .mission-tools {grid-column:1;grid-row:3;align-self:stretch}
+#commandCenter .panel-heading {margin-bottom:16px;align-items:center}
+#commandCenter .panel-heading h2 {font:400 21px/1.18 Marcellus,Georgia,serif;letter-spacing:-.35px}
+#commandCenter .panel-heading p {font-size:12px;margin:5px 0 0;line-height:1.4}
+#commandCenter .panel-icon {padding:8px;color:var(--muted);background:var(--soft)}
+#commandCenter .text-action {color:var(--accent);font-size:11px;flex-shrink:0;flex-direction:row-reverse;padding:5px 3px}
+#commandCenter .text-action:hover {text-decoration:underline}
+#commandCenter #missionReviewCount {font:600 12px/1.3 system-ui,sans-serif;color:var(--warning);background:color-mix(in srgb,var(--warning) 12%,var(--mission-surface));border-radius:5px;padding:2px 6px;vertical-align:middle;margin-left:3px}
+#commandCenter .run-filters {margin:0 0 12px}
+#commandCenter .search-control {background:var(--field);border-color:var(--mission-border);transition:border-color .2s,box-shadow .2s}
+#commandCenter .search-control:focus-within {border-color:var(--accent);box-shadow:0 0 0 3px #bc90e717}
+#commandCenter .search-control input {width:100%;margin:0;padding:10px 0}
+#commandCenter #runFilter {width:138px}
+#commandCenter #missionFilters {display:flex;gap:4px;margin-bottom:12px;padding:3px;background:var(--field);border:1px solid var(--mission-border);border-radius:9px;position:relative;isolation:isolate}
+#commandCenter #missionFilters button {padding:7px 8px;font-size:11px;flex:1;background:transparent;border:0;color:var(--muted);white-space:nowrap;min-height:32px;z-index:1}
+#commandCenter #missionFilters button[aria-pressed=true] {color:var(--ink);font-weight:650}
+#commandCenter #missionFilters .filter-indicator {position:absolute;top:3px;bottom:3px;left:0;width:var(--filter-width,0px);transform:translateX(var(--filter-left,0px));border-radius:6px;background:var(--surface-raised);transition:transform .24s cubic-bezier(.2,.8,.2,1),width .24s ease;pointer-events:none;z-index:0}
+#commandCenter .run-table {scroll-margin-top:76px;max-height:650px}
+#commandCenter .run-table-row,#commandCenter .run-table-head {grid-template-columns:minmax(0,1fr) minmax(100px,126px) 63px;gap:9px}
+#commandCenter .run-table-row {padding:13px 6px;min-height:64px}
+#commandCenter .run-table-row:hover {border-radius:8px;background:var(--soft)}
+#commandCenter .run-name b {font-size:13px;line-height:1.35}
+#commandCenter .run-name small {font-size:10px}
+#commandCenter .status-pill {white-space:normal;font-size:11px;line-height:1.3}
+#commandCenter .review-run {grid-template-columns:minmax(0,1fr) auto 14px;align-items:center}
+#commandCenter .review-run:hover {border-radius:7px;background:var(--soft)}
+#commandCenter .health-row {padding:10px 0;gap:9px}
+#commandCenter .health-row:first-child {border-top:0;padding-top:0}
+#commandCenter .health-row:last-child {padding-bottom:0}
+#commandCenter .health-row>div {min-width:0}
+#commandCenter .health-value {white-space:normal;text-align:right;overflow-wrap:anywhere}
+#commandCenter .empty-panel {padding:19px 12px;min-height:124px}
+#commandCenter .mission-runs .empty-panel {min-height:227px}
+#commandCenter .mission-review .empty-symbol {background:#5fdbb614;color:var(--success)}
+#commandCenter .empty-panel small {max-width:270px;line-height:1.55}
+#commandCenter .distribution-track {height:9px;margin:12px 0 16px}
+#commandCenter .distribution-legend {gap:9px}
+#commandCenter .mission-loading {color:var(--muted);font-size:12px;padding:15px 0}
+#commandCenter .performance-row {gap:10px}
+#commandCenter .performance-row progress {accent-color:var(--accent)}
+#commandCenter .performance-row progress::-webkit-progress-value {background:var(--accent)}
+:root[data-theme=light] #workspace {--mission-border:#ded2e7;--mission-surface:#fff;--mission-faint:#735f83;--mission-gold:#89591e}
+:root[data-theme=light] #workspace > main {background:radial-gradient(ellipse at 85% 0%,#eaddf6,transparent 58%),#f8f4fb}
+:root[data-theme=light] #workspace #sidebar {background:#fdfaff;border-color:var(--mission-border)}
+:root[data-theme=light] #workspace #sidebar nav button.active:not(#new) {background:#eee3f8;color:#7040ad;box-shadow:inset 2px 0 #8250c2}
+:root[data-theme=light] #workspace #profileSettings.profile {background:#f9f3fe}
+:root[data-theme=light] #workspace > main > header {background:#fcf8fbee}
+:root[data-theme=light] #workspace > main > header .online {background:#f1e9f9}
+@media(min-width:1230px) {
+  #commandCenter .run-filters select,#commandCenter .run-filters label[for=runFilter] {display:none}
+}
+@media(max-width:1229px) {
+  #commandCenter #missionFilters {display:none}
+  #workspace > main:has(#commandCenter:not([hidden])) > article {width:calc(100% - 40px)}
+  #commandCenter .mission-grid {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+  #commandCenter .command-panel {padding:16px}
+  #commandCenter .run-table-row,#commandCenter .run-table-head {grid-template-columns:minmax(0,1fr) minmax(85px,105px) 48px;gap:5px}
+  #commandCenter .run-symbol {display:none}
+  #commandCenter .run-date svg {display:none}
+}
+@media(min-width:971px) and (max-width:1100px) {
+  #workspace {--rail:210px}
+  #commandCenter .mission-grid {grid-template-columns:1fr 1fr}
+  #commandCenter .mission-runs {grid-column:1/-1;grid-row:auto;min-height:0}
+  #commandCenter .mission-review,#commandCenter .mission-health,#commandCenter .mission-distribution,#commandCenter .mission-tools {grid-column:auto;grid-row:auto}
+  #commandCenter .mission-review {grid-column:1/-1}
+}
+@media(max-width:970px) {
+  #workspace {--rail:244px}
+  #workspace > main > header {padding:0 18px}
+  #commandCenter .mission-grid {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+}
+@media(max-width:800px) {
+  #commandCenter .mission-grid {grid-template-columns:1fr 1fr;align-items:stretch}
+  #commandCenter .mission-runs {grid-column:1/-1;grid-row:auto;min-height:0}
+  #commandCenter .mission-review,#commandCenter .mission-health,#commandCenter .mission-distribution,#commandCenter .mission-tools {grid-column:auto;grid-row:auto}
+  #commandCenter .mission-review {grid-column:1/-1}
+  #commandCenter .mission-hero {min-height:196px}
+}
+@media(max-width:600px) {
+  #workspace > main > header {height:56px;padding:0 12px;gap:8px}
+  #workspace > main > header .online {display:none}
+  #workspace > main > header #theme {margin-left:auto}
+  #workspace > main:has(#commandCenter:not([hidden])) > article {width:calc(100% - 28px);padding-top:14px}
+  #commandCenter .mission-hero {padding:23px 20px;min-height:220px;margin-bottom:21px}
+  #commandCenter .mission-celestial {opacity:.52}
+  #commandCenter .mission-celestial::after {background:linear-gradient(90deg,#21142fdd,transparent)}
+  #commandCenter #missionTitle {font-size:36px;letter-spacing:-1.3px}
+  #commandCenter .mission-copy {max-width:280px}
+  #commandCenter .mission-copy p {font-size:13px;margin:9px 0 14px}
+  #commandCenter .mission-break {display:none}
+  #commandCenter #commandNew {min-height:44px}
+  #commandCenter .mission-section-heading h2 {font-size:19px}
+  #commandCenter .live-label {font-size:10px}
+  #commandCenter .command-metrics {gap:9px}
+  #commandCenter .metric-card {padding:12px;gap:8px;min-height:108px}
+  #commandCenter .metric-top {font-size:11px}
+  #commandCenter .metric-icon {width:27px;height:27px}
+  #commandCenter .metric-card strong {font-size:29px}
+  #commandCenter .metric-card small {font-size:10px}
+  #commandCenter .mission-grid {display:flex;flex-direction:column;gap:12px}
+  #commandCenter .mission-review {order:0}
+  #commandCenter .command-panel {width:100%;padding:15px}
+  #commandCenter .run-table-head,#commandCenter .run-table-row {grid-template-columns:minmax(0,1fr) minmax(90px,115px);gap:8px}
+  #commandCenter .run-table-head span:last-child,#commandCenter .run-date {display:none}
+  #commandCenter .run-filters select {width:122px}
+  #commandCenter .mission-runs .empty-panel {min-height:170px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #commandCenter *,#commandCenter *::before,#commandCenter *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  #commandCenter .metric-card:hover,#commandCenter #commandNew {transform:none!important}
+}

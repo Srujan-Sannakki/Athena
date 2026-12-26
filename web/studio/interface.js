@@ -22,7 +22,7 @@ const paths={
  clip:"m20 11-8 8a6 6 0 0 1-8-9l7-7a4 4 0 0 1 6 6l-7 7a2 2 0 0 1-3-3l7-7",
  bookmark:"M5 3h14v18l-7-5-7 5z",arrow:"M4 12h16m-7-7 7 7-7 7",play:"M6 4v16l13-8z",
  sliders:"M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
- settings:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 2h4l.6 2.5 2 .9 2.3-1.3 2 3.5-1.8 1.8.2 2.3 2.3 1.2-1.3 3.8-2.6-.1-1.7 1.5-.1 2.6h-4l-.7-2.5-2-.9-2.3 1.3-2-3.5 1.8-1.8-.2-2.3-2.3-1.2 1.3-3.8 2.6.1L10 2z",
+ settings:"M8.69 5.40Q8.87 5.29 9.03 4.87L9.69 3.07Q9.84 2.65 10.53 2.65L13.47 2.65Q14.16 2.65 14.31 3.07L14.97 4.87Q15.13 5.29 15.31 5.40L16.07 5.84Q16.24 5.94 16.69 5.86L18.58 5.53Q19.02 5.45 19.37 6.05L20.84 8.59Q21.18 9.19 20.89 9.54L19.66 11.01Q19.37 11.36 19.37 11.56L19.37 12.44Q19.37 12.64 19.66 12.99L20.89 14.46Q21.18 14.81 20.84 15.41L19.37 17.95Q19.02 18.55 18.58 18.47L16.69 18.14Q16.24 18.06 16.07 18.16L15.31 18.60Q15.13 18.71 14.97 19.13L14.31 20.93Q14.16 21.35 13.47 21.35L10.53 21.35Q9.84 21.35 9.69 20.93L9.03 19.13Q8.87 18.71 8.69 18.60L7.93 18.16Q7.76 18.06 7.31 18.14L5.42 18.47Q4.98 18.55 4.63 17.95L3.16 15.41Q2.82 14.81 3.11 14.46L4.34 12.99Q4.63 12.64 4.63 12.44L4.63 11.56Q4.63 11.36 4.34 11.01L3.11 9.54Q2.82 9.19 3.16 8.59L4.63 6.05Q4.98 5.45 5.42 5.53L7.31 5.86Q7.76 5.94 7.93 5.84zM12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z",
  magic:"M10 5q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8M18 2v6m-3-3h6",
  file:"M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h5",up:"M5 19 19 5M7 5h12v12",
  research:"M3 17l6-7 4 4 8-9M14 5h7v7",data:"M4 20V9h4v11zm6 0V4h4v16zm6 0v-7h4v7z",
@@ -58,19 +58,13 @@ function syncForm(){
 }
 function sidebar(open){
  document.body.classList.toggle("nav-open",open);$("scrim").hidden=!open;
- $("menu").setAttribute("aria-expanded",String(open));document.querySelector("main").inert=open;
+ $("menu").setAttribute("aria-expanded",String(open));document.querySelector("#workspace > main").inert=open;
  if(open)$("closeMenu").focus()
 }
 function initInterface(){
  document.querySelectorAll("[data-icon]").forEach(x=>x.prepend(icon(x.dataset.icon)));
  $("quick").replaceChildren(...starters.slice(0,4).map(starter));
  on("seeAll",library);on("removeFile",clearSource);
- on("help",()=>inspect("Studio guide",[
- "Describe the outcome you want. Attach a CSV or Excel file for totals, or a text, Word or PDF file for actions and questions (up to 8 MiB).",
- "The default AI-selected team plans dynamically using the selected provider. Guided examples and manually selected tools remain available without AI planning. Review your model and permissions under Run settings.",
- "Check the tasks, inputs and estimated costs. Create the run and approve the version to begin. You can follow progress in Recent runs and open individual outputs under Deliverables.",
- "Press ⌘ Enter or Ctrl Enter in the objective box to preview."
- ].join("\n\n")));
  $("menu").onclick=()=>sidebar(true);
  $("closeMenu").onclick=$("scrim").onclick=()=>{sidebar(false);$("menu").focus()};
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("nav-open"))$("closeMenu").click()});
