@@ -1,0 +1,10 @@
+# Rebuild the upstream privilege-drop helper using the patched Go toolchain.
+FROM golang:1.27.5 AS gosu-build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+RUN git clone --depth 1 --branch 1.20 https://github.com/tianon/gosu.git /src \
+    && test "$(git -C /src rev-parse HEAD)" = 29b939aa5bd4dc588af765b8248f6e39150d2565 \
+    && cd /src && go build -trimpath -ldflags="-s -w" -o /gosu .
+FROM pgvector/pgvector:pg17
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+COPY --from=gosu-build /gosu /usr/local/bin/gosu
+RUN gosu --version && gosu postgres id -u

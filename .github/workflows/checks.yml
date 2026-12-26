@@ -35,3 +35,89 @@ jobs:
         env:
           ATHENA_SANDBOX_TEST_IMAGE: python:3.12-slim
       - run: .venv/bin/python -m scripts.qa_objectives
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements.txt
+      - run: python -m venv .audit
+      - run: .audit/bin/python -m pip install pip-audit bandit
+      - run: .audit/bin/python -m pip_audit --strict --path "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+      - name: Report static security findings
+        run: .audit/bin/python -m bandit -r studio core backend.py web_app.py runs.py athena.py -ll -ii --exit-zero
+      - name: Gate high-confidence medium and high-severity findings
+        run: |
+          .audit/bin/python -m bandit -r studio core backend.py web_app.py runs.py athena.py -ll -iii
+          .audit/bin/python -m bandit -r studio core backend.py web_app.py runs.py athena.py -lll
+
+  infrastructure-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/qa-infrastructure.sh
+
+  container-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['athena-ci:scan', 'athena-db:scan', 'athena-proxy:scan']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare deployment image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          case "$IMAGE" in
+            athena-ci:scan) docker build --pull -t "$IMAGE" . ;;
+            athena-db:scan) docker build --pull -f deploy/Dockerfile.db -t "$IMAGE" . ;;
+            athena-proxy:scan) docker build --pull -f deploy/Dockerfile.proxy -t "$IMAGE" . ;;
+            *) exit 2 ;;
+          esac
+          docker image inspect "$IMAGE" --format '{{json .RepoDigests}}'
+      # Pin the upstream v0.36.0 action revision.
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
+        with:
+          scan-type: image
+          image-ref: ${{ matrix.image }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: json
+          output: trivy-results.json
+          exit-code: '0'
+      - run: python3 scripts/check-image-audit.py trivy-results.json
+
+  extended-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements.txt
+      - run: bash scripts/qa-ci-extended.sh
+
+  live-qa:
+    # On demand, not on every push: model downloads and CPU inference are expensive.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[live qa]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements.txt
+      - run: bash scripts/qa-ci-extended.sh --live

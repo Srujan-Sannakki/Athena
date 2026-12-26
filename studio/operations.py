@@ -1,5 +1,6 @@
 """Bounded, privacy-preserving HTTP safeguards and process-level diagnostics."""
 from collections import Counter, OrderedDict
+import asyncio
 import logging
 import os
 import secrets
@@ -13,6 +14,11 @@ LOG = logging.getLogger("athena.operations")
 AUTH_MAX = 16 * 1024
 API_MAX = 12 * 1024 * 1024
 HOOK_MAX = 5 * 1024 * 1024
+BODY_SECONDS = 30
+
+
+class RequestBodyTimeout(Exception):
+    pass
 # Fixed route categories prevent arbitrary paths/IDs from growing the metrics.
 WORKERS = ("execution", "memory", "notification")
 
@@ -137,6 +143,17 @@ class SafetyMiddleware:
             await JSONResponse({"detail": detail, "request_id": request_id}, status_code=code,
                                headers=extra)(scope, receive, respond)
 
+        async def deadline_receive():
+            if method != "POST":
+                return await receive()
+            remaining = BODY_SECONDS - (monotonic() - started)
+            if remaining <= 0:
+                raise RequestBodyTimeout
+            try:
+                return await asyncio.wait_for(receive(), remaining)
+            except TimeoutError:
+                raise RequestBodyTimeout from None
+
         try:
             if method == "POST":
                 # Match the preexisting exact-origin/custom-header contract; CLI clients
@@ -164,7 +181,7 @@ class SafetyMiddleware:
             if method == "POST" and category == "auth":
                 data = bytearray()
                 while True:
-                    message = await receive()
+                    message = await deadline_receive()
                     if message["type"] == "http.disconnect":
                         return
                     data.extend(message.get("body", b""))
@@ -182,14 +199,19 @@ class SafetyMiddleware:
                     return await receive()
             else:
                 # Application streaming limits remain in place for uploads/hooks.
-                bounded_receive = receive
+                bounded_receive = deadline_receive
             await self.app(scope, bounded_receive, respond)
+        except RequestBodyTimeout:
+            if not response_started:
+                await reject(408, "Request body timed out.")
+            else:
+                raise RuntimeError("Request body timed out.") from None
         except Exception as exc:
             # Logs deliberately omit the exception message/traceback: provider and
             # database exception messages can include sensitive request material.
             LOG.error("request_failed id=%s category=%s type=%s", request_id, category, type(exc).__name__)
             if response_started:
-                raise
+                raise RuntimeError("Response interrupted; reference " + request_id) from None
             await reject(500, "Something went wrong. Use the request ID when reporting this error.")
         finally:
             if entered:

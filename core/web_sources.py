@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 from ipaddress import ip_address
 import re
 import socket
+from time import monotonic
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 import httpx
@@ -33,7 +34,10 @@ def read(url, extra=(), limit=1500000, allow=None):
 
     allow, when given, is asked about every address, including redirects, before it is contacted.
     """
+    deadline = monotonic() + 25
     for _ in range(4):
+        if monotonic() >= deadline:
+            raise ValueError("Page download timed out.")
         if allow and not allow(url):
             raise ValueError("Workspace policy does not allow this website.")
         target, host = pinned_url(url)
@@ -49,6 +53,8 @@ def read(url, extra=(), limit=1500000, allow=None):
                 raise ValueError(f"{host} returned HTTP {response.status_code} ({mime or 'unknown content type'}).")
             body = bytearray()
             for block in response.iter_bytes(32768):
+                if monotonic() >= deadline:
+                    raise ValueError("Page download timed out.")
                 body.extend(block)
                 if mime in extra and len(body) > limit:
                     raise ValueError("Document exceeds the download limit.")

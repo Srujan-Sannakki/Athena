@@ -93,7 +93,7 @@ def require_confirmation(data):
 def require_delete_session(c, owner, session_digest):
     if not c.execute("SELECT 1 FROM logins WHERE owner=? AND digest=? AND expires>?",
                      (owner, session_digest, time())).fetchone():
-        raise HTTPException(401, "Sign in again before deleting your account.")
+        raise HTTPException(401, "Sign in again before confirming this account action.")
 
 
 def purge(c, owner):
@@ -135,7 +135,7 @@ def delete_account(request, response, data):
 
 
 def authenticate(request,response,action,data,background=None):
-    from . import product, identity
+    from . import product, identity, limits
     email = validate(data.get("email"),data.get("password"))
     required = action=="register" and product.require_verification()
     if required and not product.mail_enabled():
@@ -155,6 +155,8 @@ def authenticate(request,response,action,data,background=None):
     verification_token = None
     with e.db() as c:
         if register:
+            if not limits.registration_available(c):
+                raise HTTPException(503,"Registration capacity reached. Try again later.")
             if not c.execute("INSERT INTO accounts VALUES(?,?,?,?) ON CONFLICT(email) DO NOTHING",
                              (email,owner,salt,result)).rowcount:
                 raise HTTPException(409,"Account unavailable. Try signing in.")

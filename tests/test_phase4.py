@@ -365,6 +365,30 @@ class Phase4UnitTests(unittest.TestCase):
             tools._raise_question('{"athena_question":"Which tone?"}',allow=False)
         self.assertIsNone(tools._raise_question("Stock reaches 18 units [1]."))
 
+    def test_local_inference_timeout_is_bounded_and_cloud_unchanged(self):
+        from unittest.mock import Mock
+        cfg = {"provider":"Local", "model":models.MODELS["Local"], "goal":"Read the source"}
+        reply = Mock(json=lambda: {"message":{"content":"done"}, "prompt_eval_count":1,"eval_count":2})
+        with patch.dict(os.environ):
+            os.environ.pop("ATHENA_LOCAL_READ_TIMEOUT", None)
+            with patch.object(models.httpx, "post", return_value=reply) as post:
+                self.assertEqual(models.complete(cfg, "Read", [], []), ("done", 1, 3))
+                self.assertEqual(post.call_args.kwargs["timeout"].read, 45)
+                os.environ["ATHENA_LOCAL_READ_TIMEOUT"] = "180"
+                self.assertEqual(models.complete(cfg, "Read", [], []), ("done", 1, 3))
+                timeout = post.call_args.kwargs["timeout"]
+                self.assertEqual(timeout.read, 180)
+                self.assertEqual(timeout.connect, 45)
+                self.assertFalse(post.call_args.kwargs["trust_env"])
+                for value in ("0", "181", "nan", "1.5"):
+                    os.environ["ATHENA_LOCAL_READ_TIMEOUT"] = value
+                    post.reset_mock()
+                    with self.assertRaisesRegex(ValueError, "ATHENA_LOCAL_READ_TIMEOUT"):
+                        models.complete(cfg, "Read", [], [])
+                    post.assert_not_called()
+                    for provider in ("Gemini", "OpenAI", "Claude"):
+                        self.assertEqual(models.request_timeout(provider), 45)
+
     def test_model_task_response_contracts(self):
         from unittest.mock import Mock
         cfg = {"provider":"Local","model":models.MODELS["Local"],"goal":"Read the source","checks":["14:00","UTC"]}

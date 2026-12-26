@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS google_identities(subject TEXT PRIMARY KEY,owner TEXT
 CREATE TABLE IF NOT EXISTS oauth_attempts(digest TEXT PRIMARY KEY,browser TEXT NOT NULL,verifier TEXT NOT NULL,expires DOUBLE PRECISION NOT NULL);
 ALTER TABLE oauth_attempts ADD COLUMN IF NOT EXISTS link_owner TEXT REFERENCES accounts(owner) ON DELETE CASCADE;
 ALTER TABLE oauth_attempts ADD COLUMN IF NOT EXISTS delete_session TEXT;
+ALTER TABLE oauth_attempts ADD COLUMN IF NOT EXISTS link_session TEXT;
 CREATE TABLE IF NOT EXISTS notification_settings(owner TEXT PRIMARY KEY REFERENCES accounts(owner) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS notification_outbox(id TEXT PRIMARY KEY,owner TEXT REFERENCES accounts(owner) ON DELETE CASCADE,job TEXT NOT NULL,kind TEXT NOT NULL,created DOUBLE PRECISION NOT NULL,due DOUBLE PRECISION NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL,lease TEXT);
 CREATE INDEX IF NOT EXISTS notification_delivery ON notification_outbox(state,due);
@@ -73,7 +74,9 @@ def require_verification():
 
 
 def verification_pending(c, owner):
-    return bool(c.execute("SELECT 1 FROM verification_required WHERE owner=?", (owner,)).fetchone()) and not verified(c, owner)
+    # Accounts created offline are not exempt when an installation becomes public.
+    return not verified(c, owner) and (os.getenv("ATHENA_PRODUCTION") == "1" or
+            bool(c.execute("SELECT 1 FROM verification_required WHERE owner=?", (owner,)).fetchone()))
 
 
 def _send_mail(to, subject, body):
@@ -117,7 +120,7 @@ def catalog():
 
 
 def install(c, owner, kit):
-    from . import engine as e, tools, policy
+    from . import engine as e, tools, policy, limits
     if not isinstance(kit,str) or kit not in KITS.keys()|TOOL_KITS.keys():
         raise ValueError("Unknown marketplace kit.")
     if kit in TOOL_KITS:
@@ -136,6 +139,7 @@ def install(c, owner, kit):
     if cfg.get("verify"):
         plan = e.independent(cfg,e.add_reviews(plan))
     cfg.update(flow=flow, plan=plan)
+    limits.check_library(c,owner,"template",name)
     # Do not replace a user's customized template.
     c.execute("INSERT INTO library VALUES(?,?,?,?) ON CONFLICT(owner,kind,name) DO NOTHING",
               (owner, "template", name, json.dumps(cfg)))

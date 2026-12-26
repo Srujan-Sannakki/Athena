@@ -65,7 +65,7 @@ def command(docker, name, image):
             "--ulimit", "nofile=128", "--ulimit", "core=0", "--ulimit", "fsize=8388608", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges", "--user", "65534:65534",
             "--memory", "256m", "--memory-swap", "256m", "--cpus", "1", "--pids-limit", "64",
-            "--tmpfs", "/tmp:rw,size=16m,noexec,nosuid,mode=1777", "--log-driver", "none",
+            "--tmpfs", "/tmp:rw,size=16m,noexec,nosuid,nodev,mode=1777", "--log-driver", "none",
             "--env", "HOME=/tmp", "--entrypoint", "python", image, "-I", "-B", "-u", "-c", BOOTSTRAP]
 
 

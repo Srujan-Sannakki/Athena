@@ -147,3 +147,40 @@ secret configuration or environment; the script never prints them.
 
 See [release readiness and security review](RELEASE_READINESS.md) for evidence
 and remaining gates.
+
+## Extended security and recovery gates
+
+See [Security audit](SECURITY_AUDIT.md). Run `bash scripts/qa-local.sh --live --extended`
+and `bash scripts/audit-dependencies.sh` before staging. Production additionally caps
+`ATHENA_MAX_ACCOUNTS` (1000), `ATHENA_WORKSPACE_LIBRARY_ITEMS` (100),
+`ATHENA_RUN_COMMENTS` (200), and `ATHENA_DAILY_EMBEDDINGS` (2000).
+Existing offline accounts must verify their mailbox before opening a public workspace.
+The request body deadline is 30 seconds; slow large uploads may need to be split.
+
+## Infrastructure security validation
+
+The reference stack limits memory, CPUs and process counts for all three
+services. Defaults are in `deploy/production.env.example`; tune to measured
+host capacity rather than disabling limits. App and proxy have read-only root
+filesystems, restricted capabilities, no-new-privileges and bounded tmpfs.
+Only the proxy publishes ports. Keep the database and app ports private.
+Allow inbound TCP 80/443 only (plus tightly restricted administrator access),
+use an operator-managed firewall and egress policy, and restrict Docker daemon
+access to trusted administrators. No host Docker socket belongs in the app.
+
+Normal CI scans the three deployment images for high/critical vulnerabilities,
+including unfixed findings, and rehearses the actual Compose stack with local
+trusted TLS and synthetic credentials on a disposable hosted runner. Do not use
+that drill on a real server. Confirm the latest CI scan for the exact image
+digests you deploy and re-scan on rebuilds; tags can change. A passing drill is
+not equivalent to public-host verification. Verify real DNS, certificates,
+SMTP, monitoring, backup encryption, recovery and firewall rules on staging
+before allowing public registration.
+
+The PostgreSQL and proxy services now build from their respective deployment
+Dockerfiles, applying OS security updates and rebuilding the privilege-drop
+helper and Caddy from pinned upstream source commits with patched Go/module
+versions. Build and scan them before deploying; the first build may take several
+minutes. Use `docker compose ... build --pull` followed by the deployment steps
+to refresh upstream base images. Do not reuse unscanned image tags or bypass
+failed checks; unresolved upstream advisories need documented risk review.

@@ -145,6 +145,19 @@ def live_writing(client):
     print("PASS: real local writing, review, and model usage", flush=True)
 
 
+def live_procurement(client):
+    """A multi-agent decision memo with explicit source constraints and reviewer."""
+    required=["North","South","14","28","21","150"]
+    done,files=run(client,name="Supplier selection brief",flow="document",verify=True,corrections=2,checks=required,
+                   goal="Write a procurement decision memo comparing both suppliers against the certification and delivery rules. State North and South, each lead time, the exact order quantity and deadline. Recommend North only if it meets the supplied criteria. Cite the source and do not invent facts.",
+                   source="Supplier North: unit price INR 120, minimum order 100 units, lead time 14 days, certified.\nSupplier South: unit price INR 105, minimum order 300 units, lead time 28 days, certification pending.\nProcurement policy: select only certified suppliers. Order quantity is 150 units and delivery deadline is 21 days.")
+    answer=files["analysis.md"].decode().split("\n\n## Sources",1)[0]
+    require(all(re.search(r"\b"+re.escape(value)+r"\b",answer) for value in required),"Procurement answer omitted key source facts")
+    require(re.search(r"\[\d+\]",answer) is not None,"Procurement memo lacks a citation")
+    require("review.md" in files and done["ledger"]["calls"]>=2,"Procurement reviewer/accounting absent")
+    print("PASS: multi-agent procurement memo with source fragments, citations and review (human decision review still needed)",flush=True)
+
+
 def live_memory(client):
     require(not models.cloud_alias(models.embedder()), "Embedding model must be local")
     note = post(client, "memory_save", title="Incident runbook", text="Retain incident logs for ninety days to support postmortems.", private=True)
@@ -160,6 +173,7 @@ def live_memory(client):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--complex", action="store_true", help="Add a multi-agent sourced procurement objective to live QA.")
     args = parser.parse_args()
     if not os.environ.get("ATHENA_TEST_DATABASE_URL"):
         parser.error("Run through scripts/qa-local.sh with a disposable PostgreSQL database.")
@@ -177,7 +191,8 @@ def main():
             if args.live:
                 live_preflight()
                 failures=[]
-                for check in (live_document, live_writing, live_memory):
+                checks=(live_document, live_writing, live_memory)+( (live_procurement,) if args.complex else () )
+                for check in checks:
                     try:
                         check(client)
                     except AssertionError as exc:

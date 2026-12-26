@@ -8,12 +8,12 @@ import json
 import math
 import os
 import re
-from threading import Lock
+from threading import Lock, BoundedSemaphore
 from time import time
 from uuid import uuid4
 
 from core.research import passages
-from . import engine as e, guard, models, storage, tools
+from . import engine as e, guard, models, storage, tools, limits
 
 DAY = 86400
 MAX_ITEMS = 5000
@@ -28,6 +28,7 @@ STOP = set("the and for how this that with what about need from into are was wer
            "can not all any but his her its who why when where which their them then than write make create "
            "give please using use explain describe summarize summarise again tell show".split())
 _indexing = Lock()
+_embedding_slots = BoundedSemaphore(2)
 _retry_at = 0.0
 
 
@@ -138,6 +139,22 @@ def capture(c, row, cfg, plan, results):
     return count
 
 
+def bounded_embed(texts, purpose):
+    # Indexing and search share a bounded compute allowance. Keyword search is
+    # still usable when semantic retrieval has reached the installation quota.
+    if not limits.production():
+        return models.embed(texts, purpose)
+    if not _embedding_slots.acquire(blocking=False):
+        return None
+    try:
+        with e.db() as c:
+            if not limits.reserve_embeddings(c,len(texts)):
+                return None
+        return models.embed(texts,purpose)
+    finally:
+        _embedding_slots.release()
+
+
 def index_pending(batch=16):
     """Embed memories that have no vector from the current model. Returns how many were indexed."""
     global _retry_at
@@ -151,7 +168,7 @@ def index_pending(batch=16):
                     ORDER BY created DESC LIMIT ?""", (model, time(), batch))]
         if not rows:
             return 0
-        vectors = models.embed([r["title"] + "\n" + r["body"] for r in rows], "document")
+        vectors = bounded_embed([r["title"] + "\n" + r["body"] for r in rows], "document")
         if vectors is None:
             _retry_at = time() + 60
             return 0
@@ -215,7 +232,7 @@ def search(owner, query, limit=RECALL, *, include_private=True):
         if not c.execute(f"SELECT 1 FROM memories WHERE {eligible} LIMIT 1", (owner, time())).fetchone():
             return {"mode": "empty", "results": []}
     # The model call happens outside any transaction.
-    vectors = models.embed([query], "query")
+    vectors = bounded_embed([query], "query")
     with e.db(read=True) as c:
         rows = {r["id"]: dict(r) for r in c.execute(
             f"SELECT {FIELDS} FROM memories WHERE {eligible}", (owner, time()))}

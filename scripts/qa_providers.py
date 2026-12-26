@@ -1,6 +1,7 @@
 """Synthetic live adapter checks, independent of PostgreSQL; no private data."""
 import argparse
 import math
+import re
 from urllib.parse import urlsplit
 
 from studio import models
@@ -29,22 +30,32 @@ def run(provider, budget):
     passages = [{"quote":"Supplier North: unit price INR 120, minimum order 100 units, lead time 14 days. This supplier is certified."},
                 {"quote":"Supplier South: unit price INR 105, minimum order 300 units, lead time 28 days. Certification is pending."},
                 {"quote":"Procurement rule: only certified suppliers may be selected. Order quantity is 150 units and the delivery deadline is 21 days."}]
-    def task(name, task_cfg, instruction, evidence, expected):
+    def task(name, task_cfg, instruction, evidence, expected, oracle=None):
         task_cfg = {**task_cfg, "checks":list(expected)}
         result, inp, total = models.complete(task_cfg,instruction,[],evidence)
         missing = [word for word in expected if word.lower() not in result.lower()]
-        if missing:
-            print(f"INITIAL FAIL: {name}; missing {', '.join(missing)}. One bounded correction.", flush=True)
-            result, inp, total = models.complete(task_cfg,instruction,[],evidence,
-                correction="Return a complete corrected deliverable with the exact missing fragments: "+", ".join(missing))
+        oracle_ok = oracle is None or oracle(result)
+        if missing or not oracle_ok:
+            print(f"INITIAL FAIL: {name}; missing {', '.join(missing)}; independent calculation check={oracle_ok}. One bounded correction.", flush=True)
+            correction="Return a complete corrected deliverable with the exact missing fragments: "+", ".join(missing)
+            if not oracle_ok:
+                correction += ". Recalculate the cost and delivery buffer from source inputs. Show the equations, not just the deadline."
+            result, inp, total = models.complete(task_cfg,instruction,[],evidence,correction=correction)
             missing = [word for word in expected if word.lower() not in result.lower()]
-        print(("PASS" if not missing else "FAIL")+": "+name+("; missing "+", ".join(missing) if missing else ""),flush=True)
+            oracle_ok = oracle is None or oracle(result)
+        print(("PASS" if not missing and oracle_ok else "FAIL")+": "+name+("; missing "+", ".join(missing) if missing else "")+("; independent calculation check failed" if not oracle_ok else ""),flush=True)
         check(inp is None or total is None or total >= inp >= 0, "adapter token accounting")
-        return not missing
+        return not missing and oracle_ok
 
-    procurement_pass = task("source-based procurement decision with key facts",cfg,
-        "Recommend the compliant option. Include every expected fragment and numbered citations. Do not invent data.",
-        passages, ("North","South","120","14","28","21","[1]","[2]","[3]"))
+    def procurement_oracle(result):
+        # Expected derived values are deliberately NOT passed as model output checks.
+        plain=result.replace(",", "").replace("*", "")
+        return bool(re.search(r"\b18000\b",plain) and re.search(r"\b7\s*days?\b",plain,re.I)
+                    and re.search(r"\b(?:select|recommend|choose)(?:ed|ing)?\b[^.\n]{0,80}\bNorth\b|\bNorth\b[^.\n]{0,80}\b(?:recommended|selected|compliant)\b",plain,re.I))
+
+    procurement_pass = task("source-based procurement decision with independent cost and delivery buffer checks",cfg,
+        "Recommend the compliant option. Compute total cost as quantity × unit price, and delivery buffer as deadline minus lead time, not the deadline itself. Show both arithmetic equations. Include every expected fragment and numbered citations. Keep the memo concise (about 200 words); do not repeat the source. Do not invent data.",
+        passages, ("North","South","120","14","28","21","[1]","[2]","[3]"), procurement_oracle)
     cfg["goal"] = "Review the fictional support incident and write a short handover note for an on-call engineer."
     support = [{"quote":"Incident T-42: alert at 09:15 UTC. The service recovered at 09:42 UTC. The team observed 18 failed requests."},
                {"quote":"Action owner: Priya. Follow-up: inspect retry logs before 12:00 UTC. Root cause is not yet established."}]

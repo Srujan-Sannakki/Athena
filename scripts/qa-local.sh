@@ -4,11 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
-mode="${1:-}"
-if [[ -n "$mode" && "$mode" != "--live" ]]; then
-    echo "Usage: bash scripts/qa-local.sh [--live]" >&2
-    exit 2
-fi
+mode=""
+extended=0
+for arg in "$@"; do
+    case "$arg" in
+        --live) mode="--live" ;;
+        --extended) extended=1 ;;
+        *) echo "Usage: bash scripts/qa-local.sh [--live] [--extended]" >&2; exit 2 ;;
+    esac
+done
 if [[ ! -x .venv/bin/python ]]; then
     echo "Create Athena's .venv and install requirements first." >&2
     exit 2
@@ -49,7 +53,7 @@ export ATHENA_TEST_DATABASE_URL="dbname=athena_qa host=$temp port=55433"
 # Preserve explicitly configured local model and embedding settings only.
 for key in $(compgen -e); do
     case "$key" in
-        ATHENA_TEST_DATABASE_URL|ATHENA_LOCAL_MODEL|ATHENA_EMBED_MODEL|ATHENA_LOCAL_CONTEXT|ATHENA_OLLAMA_URL|ATHENA_QA_PG_BIN) ;;
+        ATHENA_TEST_DATABASE_URL|ATHENA_LOCAL_MODEL|ATHENA_EMBED_MODEL|ATHENA_LOCAL_CONTEXT|ATHENA_LOCAL_READ_TIMEOUT|ATHENA_OLLAMA_URL|ATHENA_QA_PG_BIN) ;;
         ATHENA_*|GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY) unset "$key" ;;
     esac
 done
@@ -64,10 +68,22 @@ bash scripts/check.sh || status=$?
 if [[ "$status" -eq 0 ]]; then
     echo "Running synthetic real-objective acceptance tests."
     if [[ "$mode" == "--live" ]]; then
-        .venv/bin/python -m scripts.qa_objectives --live || status=$?
+        if [[ "$extended" -eq 1 ]]; then
+            .venv/bin/python -m scripts.qa_objectives --live --complex || status=$?
+        else
+            .venv/bin/python -m scripts.qa_objectives --live || status=$?
+        fi
     else
         .venv/bin/python -m scripts.qa_objectives || status=$?
     fi
+fi
+if [[ "$extended" -eq 1 ]]; then
+    # Capture independent load/restore evidence even when live model acceptance fails.
+    echo "Running bounded stress and isolated disaster-recovery rehearsal."
+    extended_status=0
+    ATHENA_OFFLINE=1 .venv/bin/python -m scripts.qa_stress --pg-bin "$pg" || extended_status=$?
+    echo "Extended QA exit status: $extended_status"
+    if [[ "$status" -eq 0 ]]; then status=$extended_status; fi
 fi
 echo "QA exit status: $status"
 echo "Report saved: $report"

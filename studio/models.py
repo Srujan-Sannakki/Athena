@@ -108,6 +108,19 @@ def mask(text):
     return privacy.redact(text)[0]
 
 
+def request_timeout(provider):
+    """Allow bounded local CPU inference time without extending cloud timeouts."""
+    if provider != "Local":
+        return 45
+    try:
+        seconds = int(os.getenv("ATHENA_LOCAL_READ_TIMEOUT", "45"))
+    except ValueError:
+        raise ValueError("ATHENA_LOCAL_READ_TIMEOUT must be an integer from 45 to 180 seconds.") from None
+    if not 45 <= seconds <= 180:
+        raise ValueError("ATHENA_LOCAL_READ_TIMEOUT must be an integer from 45 to 180 seconds.")
+    return httpx.Timeout(45, read=seconds)
+
+
 def complete(cfg, instruction, context, evidence, correction=""):
     provider = cfg["provider"]
     if provider not in available() or MODELS[provider] != cfg["model"]:
@@ -181,7 +194,7 @@ def complete(cfg, instruction, context, evidence, correction=""):
         headers = {"x-api-key":secret("ANTHROPIC_API_KEY"),"anthropic-version":"2023-06-01"}
         payload["messages"].pop(0)
         payload.update(system=system,max_tokens=4096)
-    response = httpx.post(url,json=payload,headers=headers,timeout=45,trust_env=provider!="Local")
+    response = httpx.post(url,json=payload,headers=headers,timeout=request_timeout(provider),trust_env=provider!="Local")
     response.raise_for_status()
     data = response.json()
     if provider=="Gemini":

@@ -184,6 +184,7 @@ has independent access rules and controls. Use standalone Studio for team settin
 | GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY | Server-side provider secrets |
 | ATHENA_KEYCHAIN | On macOS, comma-separated environment variable names to read from the login keychain under service Athena Studio, account equal to the variable name |
 | ATHENA_LOCAL_MODEL | Installed Ollama model on 127.0.0.1 port 11434, default llama3.2 |
+| ATHENA_LOCAL_READ_TIMEOUT | Local model read timeout in seconds (45 by default; operator may set 45–180 for slower CPUs). Cloud timeouts are unchanged. |
 | ATHENA_OPENAI_MODEL, ATHENA_CLAUDE_MODEL | Model identifiers for your accounts |
 | ATHENA_DATABASE_URL | PostgreSQL connection string |
 | ATHENA_STUDIO_DB | Former Studio file path (migration only) |

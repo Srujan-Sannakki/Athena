@@ -8,8 +8,14 @@ from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO, StringIO
 import posixpath
+import json
+import subprocess
+import sys
+from pathlib import Path
+from threading import BoundedSemaphore
 import re
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
+from defusedxml.common import DefusedXmlException
 from zipfile import BadZipFile, ZipFile
 
 MAX_FILE = 8 * 1024 * 1024
@@ -20,6 +26,8 @@ MAX_PAGES = 500
 MAX_ROWS = 100_000
 MAX_COLUMNS = 200
 KINDS = ("csv", "txt", "md", "pdf", "xlsx", "docx")
+PARSER_SLOTS = BoundedSemaphore(2)
+PARSER_TIMEOUT = 20
 
 S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -27,6 +35,35 @@ R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 
 def extract(name, data, sheet=None):
+    """Keep complex document parsers out of the long-lived web/worker process."""
+    if isinstance(name, str) and name.rsplit(".", 1)[-1].lower() in ("pdf", "xlsx", "docx"):
+        if not isinstance(data, bytes) or not 0 < len(data) <= MAX_FILE:
+            raise ValueError("Choose a nonempty file up to 8 MiB.")
+        if sheet is not None and (not isinstance(sheet,str) or len(sheet)>256):
+            raise ValueError("Invalid sheet name.")
+        if not PARSER_SLOTS.acquire(blocking=False):
+            raise ValueError("Document parser is busy. Try again shortly.")
+        try:
+            process = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), name.rsplit(".",1)[-1].lower(), sheet or ""],
+                                     input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     timeout=PARSER_TIMEOUT, env={"PATH":"/usr/bin:/bin", "LANG":"C.UTF-8"})
+            if process.returncode != 0 or len(process.stdout)>32 * 1024 * 1024:
+                raise ValueError("Document extraction exceeded a safety limit or failed.")
+            result = json.loads(process.stdout)
+            if "error" in result:
+                raise ValueError(result["error"])
+            extracted = result["result"]
+            if len(extracted["text"].encode()) > MAX_TEXT:
+                raise ValueError("Extracted text exceeds the safety limit. Split the file.")
+            return extracted
+        except subprocess.TimeoutExpired:
+            raise ValueError("Document extraction timed out. Split the file.") from None
+        finally:
+            PARSER_SLOTS.release()
+    return _extract(name,data,sheet)
+
+
+def _extract(name, data, sheet=None):
     """Return {kind, text, notes[, sheets, sheet]} or raise a user-facing ValueError."""
     if not isinstance(name, str) or not isinstance(data, bytes):
         raise ValueError("Attach a named file.")
@@ -102,12 +139,11 @@ def _archive(data):
 
 def _xml(archive, path):
     body = archive.read(path)
-    # Office files never need a DTD. Refusing one blocks entity expansion.
-    class NoDTD(ET.TreeBuilder):
-        def doctype(self, name, pubid, system):
-            raise ValueError("Office file contains a document type declaration.")
-
-    return ET.fromstring(body, parser=ET.XMLParser(target=NoDTD()))
+    # Office files never need a DTD or entities, even if they are harmless.
+    try:
+        return ET.fromstring(body, forbid_dtd=True, forbid_entities=True, forbid_external=True)
+    except DefusedXmlException:
+        raise ValueError("Office file contains a prohibited document type or entity.") from None
 
 
 def _docx(data):
@@ -261,3 +297,19 @@ def _xlsx(data, wanted):
     if len(sheets) > 1:
         notes.append(f"Workbook has {len(sheets)} sheets. One sheet is used per run.")
     return {"text": stream.getvalue(), "notes": notes, "sheets": list(sheets), "sheet": name}
+
+
+if __name__ == "__main__":
+    # This worker has no application credentials or database connection. The
+    # subprocess is a resource boundary, not a replacement for an OS sandbox.
+    import resource
+    resource.setrlimit(resource.RLIMIT_CPU, (12, 13))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if sys.platform.startswith("linux"):
+        resource.setrlimit(resource.RLIMIT_AS, (512*1024*1024, 512*1024*1024))
+    try:
+        data = sys.stdin.buffer.read(MAX_FILE + 1)
+        result = {"result": _extract("upload." + sys.argv[1], data, sys.argv[2] or None)}
+    except ValueError as exc:
+        result = {"error": str(exc)}
+    print(json.dumps(result, ensure_ascii=False))

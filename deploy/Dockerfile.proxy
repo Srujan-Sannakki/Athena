@@ -1,0 +1,12 @@
+# Caddy v2.11.9 with security updates to the Go compiler and flagged modules.
+FROM golang:1.27.5 AS caddy-build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+RUN git clone --depth 1 --branch v2.11.9 https://github.com/caddyserver/caddy.git /src \
+    && test "$(git -C /src rev-parse HEAD)" = 0d98caea58f794f88e709b1bef2880996a471bca \
+    && cd /src \
+    && go get golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 \
+    && go build -trimpath -ldflags="-s -w" -o /caddy ./cmd/caddy
+FROM caddy:2
+RUN apk upgrade --no-cache
+COPY --from=caddy-build /caddy /usr/bin/caddy
+RUN caddy version

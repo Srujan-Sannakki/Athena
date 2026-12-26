@@ -11,7 +11,7 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
 
-from . import accounts, engine as e, product
+from . import accounts, engine as e, product, limits
 
 GOOGLE_COOKIE = "athena_google"
 CALLBACK = "/studio-api/google/callback"
@@ -177,6 +177,8 @@ def google_start(response, request=None, data=None):
         raise HTTPException(404, "Google login unavailable.")
     link_owner = None
     delete_session = None
+    link_session = None
+    link_verifier = None
     if data and data.get("delete") is True:
         accounts.require_confirmation(data)
         if data.get("link") is True:
@@ -199,6 +201,8 @@ def google_start(response, request=None, data=None):
         if not account or not secrets.compare_digest(accounts.password_hash(password,account["salt"]),account["verifier"]):
             raise HTTPException(422,"Incorrect password.")
         link_owner=owner
+        link_session=accounts.digest(request.cookies.get(accounts.COOKIE, ""))
+        link_verifier=account["verifier"]
     state, browser, verifier = (secrets.token_urlsafe(32) for _ in range(3))
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     with e.db() as c:
@@ -206,9 +210,13 @@ def google_start(response, request=None, data=None):
             accounts.require_delete_session(c, link_owner, delete_session)
             if not c.execute("SELECT 1 FROM google_identities WHERE owner=?", (link_owner,)).fetchone():
                 raise HTTPException(422, "No Google identity is linked. Confirm with your password.")
+        if link_session:
+            accounts.require_delete_session(c, link_owner, link_session)
+            if not c.execute("SELECT 1 FROM accounts WHERE owner=? AND verifier=?", (link_owner, link_verifier)).fetchone():
+                raise HTTPException(401, "Sign in again before linking Google.")
         c.execute("DELETE FROM oauth_attempts WHERE expires<=?", (time(),))
-        c.execute("INSERT INTO oauth_attempts(digest,browser,verifier,expires,link_owner,delete_session) VALUES(?,?,?,?,?,?)",
-                  (accounts.digest(state), accounts.digest(browser), verifier, time()+600, link_owner, delete_session))
+        c.execute("INSERT INTO oauth_attempts(digest,browser,verifier,expires,link_owner,delete_session,link_session) VALUES(?,?,?,?,?,?,?)",
+                  (accounts.digest(state), accounts.digest(browser), verifier, time()+600, link_owner, delete_session, link_session))
     response.set_cookie(GOOGLE_COOKIE, browser, httponly=True, secure=product.origin().startswith("https:"), samesite="lax", max_age=600)
     return {"url": "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(dict(
         client_id=os.environ["ATHENA_GOOGLE_CLIENT_ID"], redirect_uri=product.origin()+CALLBACK,
@@ -220,7 +228,7 @@ def google_callback(request, state, code, background=None):
     if not google_enabled() or not state or not code or len(state)>128 or len(code)>4096:
         raise HTTPException(400, "Google sign-in could not be completed.")
     with e.db() as c:
-        row = c.execute("DELETE FROM oauth_attempts WHERE digest=? AND browser=? AND expires>? RETURNING verifier,link_owner,delete_session",
+        row = c.execute("DELETE FROM oauth_attempts WHERE digest=? AND browser=? AND expires>? RETURNING verifier,link_owner,delete_session,link_session",
                         (accounts.digest(state), accounts.digest(request.cookies.get(GOOGLE_COOKIE, "")), time())).fetchone()
         if not row:
             raise HTTPException(400, "Google sign-in expired. Start again.")
@@ -245,6 +253,7 @@ def google_callback(request, state, code, background=None):
     authoritative = email.endswith("@gmail.com")
     link_owner=row["link_owner"]
     delete_session=row["delete_session"]
+    link_session=row["link_session"]
     if delete_session:
         with e.db() as c:
             accounts.require_delete_session(c, link_owner, delete_session)
@@ -259,6 +268,10 @@ def google_callback(request, state, code, background=None):
     with e.db() as c:
         row = c.execute("SELECT owner FROM google_identities WHERE subject=?", (subject,)).fetchone()
         if link_owner:
+            # A link started before logout or a password reset cannot complete.
+            if not link_session:
+                raise HTTPException(401, "Start Google linking again.")
+            accounts.require_delete_session(c, link_owner, link_session)
             target=c.execute("SELECT email FROM accounts WHERE owner=?",(link_owner,)).fetchone()
             if not target or target["email"]!=email or (row and row["owner"]!=link_owner):
                 raise HTTPException(409,"Google identity does not match the account being linked.")
@@ -277,6 +290,8 @@ def google_callback(request, state, code, background=None):
                 raise HTTPException(409, "An account already uses this email. Sign in with its password, then link Google from Profile settings.")
             if not authoritative and product.require_verification() and not product.mail_enabled():
                 raise HTTPException(503, "This email address requires mailbox verification, but email delivery is unavailable.")
+            if not limits.registration_available(c):
+                raise HTTPException(503,"Registration capacity reached. Try again later.")
             owner = "user-"+secrets.token_hex(24)
             # No usable password until the mailbox is verified and a reset is completed.
             c.execute("INSERT INTO accounts VALUES(?,?,?,?)", (email, owner, secrets.token_bytes(16), secrets.token_bytes(32)))

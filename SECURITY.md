@@ -15,3 +15,5 @@ Include the affected commit, launch mode, expected access boundary and a minimal
 - The older dashboards have independent access controls. Studio login does not protect their routes.
 
 See [Studio settings](docs/STUDIO.md#limits-and-privacy) for storage, execution and provider limits.
+
+The [system security audit](docs/SECURITY_AUDIT.md) lists current mitigations, unresolved risks, and release gates.

@@ -4,6 +4,10 @@ This is a source-level readiness review, not a production penetration test,
 independent security certification, or approval to launch. The repository remains
 on the existing main branch.
 
+Latest hosted extended QA: [run 51950003637](https://github.com/Srujan-Sannakki/Athena/actions/runs/51950003637) passed all 247 application tests, dependency audit, 12-user/24-job bounded workload, recovery of 31 synthetic database tables, and local-model live acceptance (including reviewed procurement). The pre-audit normal-terminal QA also passed 239 tests.
+See the [system security audit](SECURITY_AUDIT.md) for current changes, revised test
+counts and outstanding release gates.
+
 ## Evidence and release gates
 
 | Gate | Current result |

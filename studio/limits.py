@@ -7,6 +7,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS installation_daily_usage(
  day TEXT PRIMARY KEY, calls BIGINT NOT NULL, reserved BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS installation_daily_embeddings(day TEXT PRIMARY KEY, items BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS jobs_owner_created ON jobs(owner,created);
 CREATE INDEX IF NOT EXISTS orchestration_owner_created ON orchestration_sessions(owner,created);
 """
@@ -37,6 +38,10 @@ def validate_configuration():
         configured("ATHENA_DAILY_RESERVED_PAISE", 0, 10**9)
         configured("ATHENA_WORKSPACE_RUNS", 100, 10000)
         configured("ATHENA_WORKSPACE_DAILY_PLANS", 30, 10000)
+        configured("ATHENA_WORKSPACE_LIBRARY_ITEMS", 100, 10000)
+        configured("ATHENA_RUN_COMMENTS", 200, 10000)
+        configured("ATHENA_MAX_ACCOUNTS", 1000, 1000000)
+        configured("ATHENA_DAILY_EMBEDDINGS", 2000, 1000000)
 
 
 def check_new_run(c, owner):
@@ -70,3 +75,29 @@ def reserve_model(c, reserved):
                            WHERE day=? AND calls<? AND reserved+?<=?""", (reserved,day,calls,reserved,money))
     if not updated.rowcount:
         raise InstallationLimit("Installation daily model quota reached. Try again tomorrow.")
+
+
+def check_library(c, owner, kind, name):
+    if not production() or c.execute("SELECT 1 FROM library WHERE owner=? AND kind=? AND name=?", (owner,kind,name)).fetchone():
+        return
+    count = c.execute("SELECT count(*) AS n FROM library WHERE owner=?", (owner,)).fetchone()["n"]
+    if count >= configured("ATHENA_WORKSPACE_LIBRARY_ITEMS", 100, 10000):
+        raise RunLimit("Workspace library limit reached. Remove an old saved item first.")
+
+
+def check_comment(c, job):
+    if production() and c.execute("SELECT count(*) AS n FROM comments WHERE job=?", (job,)).fetchone()["n"] >= configured("ATHENA_RUN_COMMENTS", 200, 10000):
+        raise RunLimit("Run comment limit reached.")
+
+
+def registration_available(c):
+    return not production() or c.execute("SELECT count(*) AS n FROM accounts").fetchone()["n"] < configured("ATHENA_MAX_ACCOUNTS", 1000, 1000000)
+
+
+def reserve_embeddings(c, items):
+    if not production():
+        return True
+    day = datetime.now(timezone.utc).date().isoformat()
+    c.execute("INSERT INTO installation_daily_embeddings VALUES(?,0) ON CONFLICT DO NOTHING", (day,))
+    return bool(c.execute("UPDATE installation_daily_embeddings SET items=items+? WHERE day=? AND items+?<=?",
+                          (items,day,items,configured("ATHENA_DAILY_EMBEDDINGS",2000,1000000))).rowcount)

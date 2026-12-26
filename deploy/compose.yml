@@ -1,12 +1,19 @@
 services:
   db:
-    image: pgvector/pgvector:pg17
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.db
     restart: unless-stopped
     logging:
       driver: local
       options:
         max-size: "10m"
         max-file: "3"
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ATHENA_DB_MEMORY:-1g}
+    cpus: ${ATHENA_DB_CPUS:-2.0}
+    pids_limit: 256
+    shm_size: 256m
     environment:
       POSTGRES_DB: athena
       POSTGRES_USER: postgres
@@ -37,6 +44,10 @@ services:
       ATHENA_DAILY_RESERVED_PAISE: ${ATHENA_DAILY_RESERVED_PAISE:-0}
       ATHENA_WORKSPACE_RUNS: ${ATHENA_WORKSPACE_RUNS:-100}
       ATHENA_WORKSPACE_DAILY_PLANS: ${ATHENA_WORKSPACE_DAILY_PLANS:-30}
+      ATHENA_WORKSPACE_LIBRARY_ITEMS: ${ATHENA_WORKSPACE_LIBRARY_ITEMS:-100}
+      ATHENA_RUN_COMMENTS: ${ATHENA_RUN_COMMENTS:-200}
+      ATHENA_MAX_ACCOUNTS: ${ATHENA_MAX_ACCOUNTS:-1000}
+      ATHENA_DAILY_EMBEDDINGS: ${ATHENA_DAILY_EMBEDDINGS:-2000}
       ATHENA_PUBLIC_ORIGIN: ${ATHENA_PUBLIC_ORIGIN:?set HTTPS origin}
       ATHENA_GOOGLE_CLIENT_ID: ${ATHENA_GOOGLE_CLIENT_ID:-}
       ATHENA_GOOGLE_CLIENT_SECRET: ${ATHENA_GOOGLE_CLIENT_SECRET:-}
@@ -67,7 +78,10 @@ services:
       db:
         condition: service_healthy
     read_only: true
-    tmpfs: ["/tmp"]
+    tmpfs: ["/tmp:rw,size=128m,noexec,nosuid,nodev,mode=1777"]
+    mem_limit: ${ATHENA_APP_MEMORY:-2g}
+    cpus: ${ATHENA_APP_CPUS:-2.0}
+    pids_limit: 256
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
@@ -75,15 +89,28 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks: [edge, storage]
+    networks:
+      edge:
+        ipv4_address: 172.30.55.3
+      storage: {}
   proxy:
-    image: caddy:2
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.proxy
     restart: unless-stopped
     logging:
       driver: local
       options:
         max-size: "10m"
         max-file: "3"
+    read_only: true
+    tmpfs: ["/tmp:rw,size=16m,noexec,nosuid,nodev,mode=1777"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ATHENA_PROXY_MEMORY:-256m}
+    cpus: ${ATHENA_PROXY_CPUS:-1.0}
+    pids_limit: 128
     environment:
       ATHENA_DOMAIN: ${ATHENA_DOMAIN:?set a public domain}
     ports: ["80:80", "443:443"]

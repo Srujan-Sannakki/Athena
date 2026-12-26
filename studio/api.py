@@ -14,6 +14,7 @@ from base64 import b64decode
 from fastapi import APIRouter, Request, Response, HTTPException, BackgroundTasks
 from .storage import json_field
 from .operations import ops
+from . import limits
 from . import documents, engine as e, models, tools, access, workbook, accounts, orchestrator, memory, evaluation, ledger, policy, product, identity
 
 router = APIRouter(prefix="/studio-api")
@@ -202,7 +203,7 @@ async def hook(request:Request):
         with e.db() as c:
             row = c.execute("""SELECT h.owner,l.data FROM hooks h JOIN library l ON h.owner=l.owner
                                AND h.template=l.name AND l.kind='template' WHERE digest=?""",(digest,)).fetchone()
-            if not row:
+            if not row or (row["owner"].startswith("user-") and product.verification_pending(c,row["owner"])):
                 raise HTTPException(403,"Unknown trigger.")
             if event_id:
                 prior = c.execute("SELECT * FROM hook_receipts WHERE hook=? AND event_id=?",(digest,event_id)).fetchone()
@@ -358,6 +359,7 @@ def update(who,action,data):
             elif action=="unschedule":
                 c.execute("DELETE FROM schedules WHERE owner=? AND name=?",(who,j))
             else:
+                limits.check_comment(c, j)
                 c.execute("INSERT INTO comments VALUES(?,?,?,?,?)",(j,time(),data["_actor"],str(data["body"])[:2000],str(data.get("assignee",""))[:100]))
                 e.event(c,j,action)
             return snapshot(c,who,j)
@@ -395,6 +397,7 @@ def update(who,action,data):
             else:
                 if len(json.dumps(value))>64000 or not isinstance(value,(dict,str)):
                     raise ValueError("Invalid saved item.")
+                limits.check_library(c,who,kind,name)
                 if isinstance(value,dict):
                     value.pop("source",None)
                     value.pop("memories",None)

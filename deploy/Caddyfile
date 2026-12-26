@@ -1,3 +1,15 @@
+{
+  servers {
+    timeouts {
+      read_header 10s
+      read_body 35s
+      idle 60s
+    }
+  }
+}
 {$ATHENA_DOMAIN} {
+  request_body {
+    max_size 12MiB
+  }
   reverse_proxy app:8010
 }
