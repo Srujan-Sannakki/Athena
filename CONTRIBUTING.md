@@ -9,10 +9,31 @@ Run from the repository root with Python 3.11+ and Bash. Node.js is needed for J
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-bash scripts/check.sh
+ATHENA_TEST_DATABASE_URL="postgresql://localhost/athena_test" bash scripts/check.sh
 ```
 
-For the PostgreSQL integration test, set `ATHENA_TEST_DATABASE_URL` to a disposable test database. The test creates tables and writes runs. Without it the PostgreSQL test skips. The check script uses a temporary Studio database.
+Full checks require a dedicated disposable PostgreSQL database with pgvector and schema creation privileges. Integration tests create isolated temporary schemas and remove them afterward. For database-independent checks only, run `bash scripts/check.sh --unit-only`; the full check command fails if the test database is unavailable.
+
+## Local release check (macOS)
+
+If PostgreSQL 17 and its matching pgvector extension are installed, run:
+
+```bash
+bash scripts/qa-local.sh
+# Add real chat and embedding acceptance against local Ollama:
+bash scripts/qa-local.sh --live
+```
+
+This creates an independent PostgreSQL cluster in a private temporary directory,
+runs the integration suite and real deterministic CSV/meeting-note acceptance
+through Studio HTTP endpoints and the worker, then stops and removes only that
+temporary cluster. It does not use the Studio database, alter SQLite migration
+backups or send real email. Reports are written to the ignored `.athena-qa/`
+directory. The optional live test needs running loopback Ollama, a locally
+installed `ATHENA_LOCAL_MODEL` (default llama3.2), and `ATHENA_EMBED_MODEL`
+(default nomic-embed-text); no model downloads or cloud requests are performed.
+If Docker and its python:3.12-slim image are already available, the live
+container tests also run. Skips and failed release checks remain visible.
 
 ## Before opening a pull request
 

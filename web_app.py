@@ -1,7 +1,6 @@
 """Local browser interface for Athena's saved CSV workflow."""
 
 import argparse
-from contextlib import closing
 import csv
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,13 +8,13 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
-import sqlite3
+import psycopg
 import subprocess
 import sys
 from urllib.parse import unquote
 
 from athena import MAX_INPUT_BYTES
-from runs import POLICIES, SCHEMA, approve, describe, revise, submit, submit_bytes
+from runs import POLICIES, db, init, approve, describe, revise, submit, submit_bytes
 
 
 ROOT = Path(__file__).resolve().parent
@@ -34,8 +33,7 @@ class RequestError(Exception):
 
 
 class AthenaServer(ThreadingHTTPServer):
-    def __init__(self, port: int, database: Path):
-        self.database = database
+    def __init__(self, port: int):
         super().__init__(("127.0.0.1", port), AthenaHandler)
 
 
@@ -67,7 +65,7 @@ class AthenaHandler(BaseHTTPRequestHandler):
             status, payload = error.status, {"error": str(error)}
         except (ValueError, csv.Error) as error:
             status, payload = HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(error)}
-        except (OSError, sqlite3.Error):
+        except (OSError, psycopg.Error):
             status, payload = HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local storage is unavailable."}
 
         self.send_data(status, json.dumps(payload).encode(), "application/json; charset=utf-8")
@@ -122,10 +120,7 @@ class AthenaHandler(BaseHTTPRequestHandler):
             if not isinstance(action, dict) or type(action.get("version")) is not int:
                 raise ValueError("Provide a plan version to act on.")
 
-        with closing(sqlite3.connect(self.server.database)) as connection, connection:
-            connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA foreign_keys = ON")
-            connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        with db(read=not write) as connection:
             if self.path == "/api/runs":
                 if write:
                     if goal is not None:
@@ -145,7 +140,7 @@ class AthenaHandler(BaseHTTPRequestHandler):
                     run_id = submit_bytes(connection, name, raw, goal, key)
                     return HTTPStatus.CREATED, describe(connection, run_id)
                 rows = connection.execute(
-                    "SELECT id, input_name, state FROM runs ORDER BY rowid DESC LIMIT 25",
+                    "SELECT r.id, r.input_name, r.state FROM runs r JOIN plans p ON p.run_id=r.id AND p.version=1 ORDER BY p.created_at DESC, r.id DESC LIMIT 25",
                 )
                 return HTTPStatus.OK, [dict(row) for row in rows]
 
@@ -180,14 +175,12 @@ class AthenaHandler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--db", type=Path, default=Path(".athena.sqlite3"))
     args = parser.parse_args()
     try:
-        with AthenaServer(args.port, args.db) as server:
-            with closing(sqlite3.connect(server.database)) as connection:
-                connection.executescript(SCHEMA)
+        init()
+        with AthenaServer(args.port) as server:
             with subprocess.Popen(
-                [sys.executable, str(ROOT / "runs.py"), "--db", str(server.database), "worker", "--watch"],
+                [sys.executable, str(ROOT / "runs.py"), "worker", "--watch"],
             ) as worker:
                 print(f"Athena is ready at http://127.0.0.1:{server.server_port}", flush=True)
                 try:
@@ -201,7 +194,7 @@ def main():
                             worker.wait(timeout=5)
                         except subprocess.TimeoutExpired:
                             worker.kill()
-    except (OSError, sqlite3.Error) as error:
+    except (OSError, psycopg.Error, RuntimeError) as error:
         parser.exit(1, f"Could not start Athena: {error}\n")
 
 

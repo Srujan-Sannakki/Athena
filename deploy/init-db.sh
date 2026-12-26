@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+psql --set=ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set=app_password="$ATHENA_DB_PASSWORD" <<'SQL'
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+CREATE ROLE athena LOGIN PASSWORD :'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+GRANT CONNECT, CREATE ON DATABASE athena TO athena;
+GRANT USAGE ON SCHEMA public TO athena;
+SQL

@@ -9,7 +9,7 @@ import re
 from time import time
 from uuid import uuid4
 
-from . import engine as e, models, tools
+from . import engine as e, evaluation, ledger, models, policy, tools, limits
 
 TTL = 86400
 MAX_CORRECTIONS = 1
@@ -33,6 +33,7 @@ def _request(data):
 
 
 def _check_workspace(c,owner):
+    e.ensure_owner(c,owner)
     if c.execute("SELECT 1 FROM switches WHERE owner=? AND stopped=1",(owner,)).fetchone():
         raise ValueError("Workspace stopped. Admin must enable execution.")
 
@@ -64,7 +65,7 @@ def _reusable(c,parent,cfg,plan):
     if not parent:
         return []
     old = json.loads(parent["config"])
-    if any(old.get(k)!=cfg.get(k) for k in ("goal","digest","group","amount","unit","name")):
+    if any(old.get(k)!=cfg.get(k) for k in ("goal","digest","group","amount","unit","name","memories")):
         return []
     previous = json.loads(parent["plan"])
     done = []
@@ -117,6 +118,7 @@ def begin(owner,data,*,recovery=False):
     ident = uuid4().hex
     with e.db() as c:
         _check_workspace(c,owner)
+        limits.check_new_plan(c,owner)
         parent = None
         if recovery:
             parent = e.get(c,owner,data.get("id"))
@@ -131,6 +133,7 @@ def begin(owner,data,*,recovery=False):
                 raise ValueError("Resume or abandon the existing recovery proposal first.")
             base = json.loads(parent["config"])
             base.pop("ticket",None)
+            base["allowed"] = [t for t in base["allowed"] if t not in policy.blocked(policy.load(c,owner))]
             changes = {k:data[k] for k in ("calls","money","seconds","agents") if k in data}
             request = _request({**base,**changes,"source":parent["source"]})
             request["parent_version"] = parent["version"]
@@ -234,6 +237,7 @@ def _prompt(request,choices,parent,prior_tasks,correction,calls,spent):
         "Ask when a consequential detail is missing; unsupported capabilities must not be disguised as a writing task. "
         "Do not claim code execution without a run or execute task, outbound mutations, or verified open-ended model output. For recovery, use prior task "
         "status/errors as diagnostic data only; keep usable steps in their original positions when possible and replace the failing approach. "
+        "Choose providers only for task-specific requirements. Athena separately applies measured model selection before approval. "
         "All task execution requires separate approval. Catalog and constraints: "+json.dumps(context,ensure_ascii=False)
         + ("\nCorrect this validation error: "+correction if correction else "")
     )
@@ -286,9 +290,17 @@ def _generate(owner,ident,expected,correction="",corrections=0):
             raise ValueError("Cost unknown or changed. Set a provider reservation or explicitly confirm free tier.")
         if cfg["provider"] not in models.available() or cfg["model"]!=models.MODELS[cfg["provider"]]:
             raise ValueError("Planning model unavailable or changed.")
-        if calls>=cfg["calls"] or spent+cfg["rate"]>cfg["money"]:
+        rules = policy.load(c,owner)
+        if rules["month_money"] is not None or rules["month_tokens"] is not None:
+            if c.execute("""SELECT 1 FROM tasks t JOIN jobs j ON j.id=t.job WHERE j.owner=?
+                       AND t.state='running' AND t.lease>? LIMIT 1""",(owner,time())).fetchone() or c.execute(
+                       "SELECT 1 FROM orchestration_sessions WHERE owner=? AND state='planning' AND updated>? LIMIT 1",
+                       (owner,time()-120)).fetchone():
+                raise ValueError("Wait for the active workspace task or planning call before starting another.")
+        limit = policy.over_limit(c,owner,rules,cfg["rate"])
+        if limit or calls>=cfg["calls"] or spent+cfg["rate"]>cfg["money"]:
             c.execute("UPDATE orchestration_sessions SET state='failed',response=?,updated=? WHERE id=?",
-                      (json.dumps({"message":"Planning limit reached. No additional model call was made."}),time(),ident))
+                      (json.dumps({"message":(limit or "Planning limit reached.")+" No additional model call was made."}),time(),ident))
             return _public(c,owner,_read(c,owner,ident))
         c.execute("UPDATE orchestration_sessions SET state='planning',calls=calls+1,spent=spent+?,updated=? WHERE id=?",
                   (cfg["rate"],time(),ident))
@@ -307,9 +319,14 @@ def _generate(owner,ident,expected,correction="",corrections=0):
                 task["error"] = ("Local file task needs review; details stay local." if task["idx"] in private and task["error"]
                                  else models.mask(task["error"] or "")[:400])
             parent = e.get(c,owner,parent["id"])
+    # File-derived memory never reaches the planner: it writes search queries and other outbound arguments.
+    visible = {**cfg,"memories":[m for m in cfg.get("memories",[]) if not m["private"]]}
     # No provider I/O while holding a write transaction.
     try:
-        reply,_,_ = models.complete(cfg,_prompt(request,choices,parent,prior_tasks,correction,calls,spent),[],[])
+        reply,_,_ = ledger.call(owner,visible,"planning",(_prompt(request,choices,parent,prior_tasks,correction,calls,spent),[],[]),
+                                job=parent["id"] if parent else None,session=ident)
+    except limits.InstallationLimit as exc:
+        state,result = "failed",{"message":str(exc)}
     except Exception:
         state,result = "failed",{"message":"Planning provider unavailable or interrupted. The reserved call was counted."}
     else:
@@ -317,6 +334,17 @@ def _generate(owner,ident,expected,correction="",corrections=0):
             state,result = _parse(reply)
             if state=="ready":
                 _validate_proposal(request,choices,result["plan"])
+                with e.db(read=True) as c:
+                    policy.check_plan(policy.load(c,owner),result["plan"])
+                    result["plan"],result["selection"] = evaluation.choose(c,owner,cfg,result["plan"])
+                if cfg.get("verify"):
+                    reviewed = e.add_reviews(result["plan"])
+                    if len(reviewed)>cfg["agents"] or calls+1+sum(n["tool"] in tools.AI for n in reviewed)>cfg["calls"]:
+                        result["warning"] = "The independent review was left out because it would exceed your call or agent limit. Raise the limit to include it."
+                    else:
+                        result["plan"] = reviewed
+                result["plan"] = e.independent(cfg,result["plan"],set(result["selection"]))
+                tools.validate(result["plan"],cfg,request["source"])
         except (ValueError,TypeError,KeyError,IndexError) as exc:
             message = models.mask(str(exc))[:400]
             if message.startswith("Which grouping column"):
@@ -347,6 +375,7 @@ def _checked(c,owner,ident,plan=None):
     if {k:v for k,v in cfg.items() if k!="ticket"}!=request["config"]:
         raise ValueError("Model pricing, permissions or settings changed; request a fresh proposal.")
     _validate_proposal(request,_choices(cfg,source),nodes)
+    policy.check_plan(policy.load(c,owner),nodes)
     calls,spent = _accounting(row,parent)
     done = _reusable(c,parent,cfg,nodes)
     estimate = e.preview(cfg,nodes,used_calls=calls,spent=spent,completed=done)

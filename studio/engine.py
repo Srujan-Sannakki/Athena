@@ -1,57 +1,79 @@
 """Single-host durable task queue. Transactions never span an external request."""
 from contextlib import contextmanager
+from .limits import InstallationLimit, RunLimit
 from hashlib import sha256
 import csv
 import json
 import os
-from pathlib import Path
 import re
 from time import time
 from threading import Event, Thread
 from uuid import uuid4
 import httpx
-from . import models, tools, storage
+from . import models, tools, storage, memory, evaluation, ledger, policy, privacy, review
 
-DB = Path(os.getenv("ATHENA_STUDIO_DB",Path(__file__).resolve().parents[1]/".athena-studio.sqlite3"))
 LIVE = {"ready","running","paused","pending"}
 TERMINAL = {"finished","cancelled","blocked"}
 LEASE_SECONDS = 30
 LEASE_RENEW_SECONDS = 10
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT UNIQUE NOT NULL,salt BLOB,verifier BLOB);
-CREATE TABLE IF NOT EXISTS logins(digest TEXT PRIMARY KEY,owner TEXT REFERENCES accounts(owner) ON DELETE CASCADE,expires REAL);
-CREATE TABLE IF NOT EXISTS attempts(key TEXT,at REAL);
-CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,owner TEXT,created REAL,expires REAL,state TEXT,version INTEGER,
- config TEXT,plan TEXT,source TEXT,spent INTEGER,calls INTEGER,deadline REAL,parent TEXT,rating INTEGER,note TEXT);
+CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT UNIQUE NOT NULL,salt BYTEA,verifier BYTEA);
+CREATE TABLE IF NOT EXISTS logins(digest TEXT PRIMARY KEY,owner TEXT REFERENCES accounts(owner) ON DELETE CASCADE,expires DOUBLE PRECISION);
+CREATE TABLE IF NOT EXISTS attempts(key TEXT,at DOUBLE PRECISION);
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,owner TEXT,created DOUBLE PRECISION,expires DOUBLE PRECISION,state TEXT,version INTEGER,
+ config TEXT,plan TEXT,source TEXT,spent INTEGER,calls INTEGER,deadline DOUBLE PRECISION,parent TEXT,rating INTEGER,note TEXT);
 CREATE TABLE IF NOT EXISTS tasks(job TEXT REFERENCES jobs ON DELETE CASCADE,idx INTEGER,state TEXT,attempt INTEGER,
- token TEXT,lease REAL,result TEXT,error TEXT,started REAL,finished REAL,usage TEXT,PRIMARY KEY(job,idx));
-CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,job TEXT REFERENCES jobs ON DELETE CASCADE,
- at REAL,idx INTEGER,kind TEXT,info TEXT);
+ token TEXT,lease DOUBLE PRECISION,result TEXT,error TEXT,started DOUBLE PRECISION,finished DOUBLE PRECISION,usage TEXT,PRIMARY KEY(job,idx));
+CREATE TABLE IF NOT EXISTS events(seq BIGSERIAL PRIMARY KEY,job TEXT REFERENCES jobs ON DELETE CASCADE,
+ at DOUBLE PRECISION,idx INTEGER,kind TEXT,info TEXT);
 CREATE TABLE IF NOT EXISTS library(owner TEXT,kind TEXT,name TEXT,data TEXT,PRIMARY KEY(owner,kind,name));
 CREATE TABLE IF NOT EXISTS hooks(digest TEXT PRIMARY KEY,owner TEXT,template TEXT);
-CREATE TABLE IF NOT EXISTS planning(id TEXT PRIMARY KEY,owner TEXT,created REAL,rate INTEGER,provider TEXT,goal TEXT);
-CREATE TABLE IF NOT EXISTS orchestration_sessions(id TEXT PRIMARY KEY,owner TEXT,created REAL,updated REAL,
+CREATE TABLE IF NOT EXISTS planning(id TEXT PRIMARY KEY,owner TEXT,created DOUBLE PRECISION,rate INTEGER,provider TEXT,goal TEXT);
+CREATE TABLE IF NOT EXISTS orchestration_sessions(id TEXT PRIMARY KEY,owner TEXT,created DOUBLE PRECISION,updated DOUBLE PRECISION,
  state TEXT,request TEXT,response TEXT,calls INTEGER,spent INTEGER,parent TEXT);
 CREATE INDEX IF NOT EXISTS orchestration_expiry ON orchestration_sessions(updated);
-CREATE TABLE IF NOT EXISTS comments(job TEXT REFERENCES jobs ON DELETE CASCADE,at REAL,author TEXT,body TEXT,assignee TEXT);
-CREATE TABLE IF NOT EXISTS schedules(owner TEXT,name TEXT,config TEXT,plan TEXT,source TEXT,due REAL,"interval" INTEGER,auto INTEGER,
+CREATE TABLE IF NOT EXISTS comments(job TEXT REFERENCES jobs ON DELETE CASCADE,at DOUBLE PRECISION,author TEXT,body TEXT,assignee TEXT);
+CREATE TABLE IF NOT EXISTS schedules(owner TEXT,name TEXT,config TEXT,plan TEXT,source TEXT,due DOUBLE PRECISION,"interval" INTEGER,auto INTEGER,
  PRIMARY KEY(owner,name));
 CREATE TABLE IF NOT EXISTS switches(owner TEXT PRIMARY KEY,stopped INTEGER);
+CREATE TABLE IF NOT EXISTS memories(id TEXT PRIMARY KEY,owner TEXT NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,
+ body TEXT NOT NULL,private INTEGER NOT NULL,job TEXT,confidence TEXT,rating INTEGER,digest TEXT NOT NULL,
+ created DOUBLE PRECISION,expires DOUBLE PRECISION,embedding TEXT,embedder TEXT,dims INTEGER,UNIQUE(owner,digest));
+CREATE TABLE IF NOT EXISTS evaluations(job TEXT,idx INTEGER,owner TEXT NOT NULL,at DOUBLE PRECISION,tool TEXT,provider TEXT,model TEXT,
+ outcome TEXT,attempts INTEGER,seconds DOUBLE PRECISION,tokens INTEGER,cost INTEGER,rating INTEGER,PRIMARY KEY(job,idx));
+CREATE TABLE IF NOT EXISTS corrections(job TEXT REFERENCES jobs ON DELETE CASCADE,source INTEGER,target INTEGER,
+ round INTEGER,detail TEXT,at DOUBLE PRECISION);
+CREATE TABLE IF NOT EXISTS policies(owner TEXT PRIMARY KEY,data TEXT NOT NULL,updated DOUBLE PRECISION);
+CREATE TABLE IF NOT EXISTS usage_log(owner TEXT NOT NULL,job TEXT,idx INTEGER,at DOUBLE PRECISION,purpose TEXT,provider TEXT,model TEXT,
+ input INTEGER,output INTEGER,reserved INTEGER,actual DOUBLE PRECISION,seconds DOUBLE PRECISION,outcome TEXT);
+CREATE TABLE IF NOT EXISTS usage_pending(id TEXT PRIMARY KEY,owner TEXT NOT NULL,job TEXT,idx INTEGER,at DOUBLE PRECISION,purpose TEXT,provider TEXT,model TEXT,reserved INTEGER);
+CREATE INDEX IF NOT EXISTS usage_pending_owner ON usage_pending(owner,at);
+CREATE INDEX IF NOT EXISTS correction_job ON corrections(job);
+CREATE INDEX IF NOT EXISTS usage_owner ON usage_log(owner,at);
+CREATE INDEX IF NOT EXISTS usage_job ON usage_log(job);
+CREATE INDEX IF NOT EXISTS memory_owner ON memories(owner,created);
+CREATE INDEX IF NOT EXISTS memory_job ON memories(job);
+CREATE INDEX IF NOT EXISTS evaluation_owner ON evaluations(owner,at);
 CREATE INDEX IF NOT EXISTS states ON jobs(state,created);
 CREATE INDEX IF NOT EXISTS feed ON events(job,seq);
 """
 
 
 def db(*,read=False):
-    return storage.transaction(DB,read=read)
+    return storage.transaction(read=read)
 
 
 def init():
-    storage.initialize(DB,SCHEMA)
+    from . import product, limits
+    limits.validate_configuration()
+    storage.initialize(SCHEMA + product.SCHEMA + limits.SCHEMA)
+    storage.enable_vectors()
 
 
 def event(c,j,kind,i=None,info=""):
     c.execute("INSERT INTO events(job,at,idx,kind,info) VALUES(?,?,?,?,?)",(j,time(),i,kind,info))
+    from . import product
+    product.enqueue(c,j,kind)
 
 
 def get(c,owner,j):
@@ -59,6 +81,13 @@ def get(c,owner,j):
     if not row:
         raise LookupError("Run unavailable.")
     return dict(row)
+
+
+def ensure_owner(c, owner):
+    # Personal accounts use this prefix; configured team and legacy workspace
+    # owners have different identifiers. Prevent stale writes after deletion.
+    if owner.startswith("user-") and not c.execute("SELECT 1 FROM accounts WHERE owner=?", (owner,)).fetchone():
+        raise LookupError("Account unavailable.")
 
 
 def budget(data,key,default,limit):
@@ -119,6 +148,21 @@ def configure(data):
     cfg["checks"] = checks
     cfg["integrationRoutes"] = {name: tools.extensions.fingerprint(tools.PLUGINS[name])
                                 for name in cfg["allowed"] if name in tools.PLUGINS}
+    # Stored only when used, so plans saved before these options stay identical.
+    recalled = memory.check(data.get("memories") or [],cfg["modelProviders"])
+    if recalled:
+        cfg["memories"] = recalled
+    if data.get("remember") is True:
+        memory.days()  # Validate retention before a run can be approved.
+        cfg["remember"] = True
+    if data.get("selection")=="auto":
+        cfg["selection"] = "auto"
+    if data.get("verify") is True:
+        cfg["verify"] = True
+    if budget(data,"corrections",0,3):
+        cfg["corrections"] = data["corrections"]
+    if data.get("replan") is True:
+        cfg["replan"] = True
     return cfg,text
 
 
@@ -130,12 +174,52 @@ def prepare(data):
     plan = data.get("plan")
     if plan is None and flow=="research" and (data.get("sources") or data.get("evidenceOnly") is True):
         plan = tools.source_plan(cfg["goal"],data.get("sources",[]),data.get("evidenceOnly") is not True,data.get("thorough") is True)
+    if plan is None and flow=="compare":
+        if len(cfg["modelProviders"])<2:
+            raise ValueError("Allow at least two configured model providers to compare them.")
+        plan = [dict(role=p+" writer",tool="write",inputs=[],provider=p,instruction=tools.TOOLS["write"][3])
+                for p in cfg["modelProviders"]]
     if plan is None:
         plan = tools.build(flow,cfg["goal"],data.get("thorough") is True)
+    if cfg.get("verify") and data.get("plan") is None and flow!="compare":
+        plan = add_reviews(plan)
+    try:
+        plan = independent(cfg,plan)
+    except (KeyError,TypeError,IndexError,ValueError):
+        pass  # Malformed plans are explained by the validation below.
     if data.get("ticket"):
         cfg["ticket"] = str(data["ticket"])
     tools.validate(plan,cfg,text)
     return cfg,plan,text
+
+
+def add_reviews(plan):
+    """Follow every final model-written draft with an independent review."""
+    sinks = set(range(len(plan)))-{d for n in plan for d in n["inputs"]}
+    extra = [dict(role=tools.TOOLS["review"][0],tool="review",inputs=[i],instruction=tools.TOOLS["review"][3])
+             for i in sorted(sinks) if plan[i]["tool"] in tools.AI-{"review"} and tools.TOOLS[plan[i]["tool"]][2]=="draft"]
+    return plan+extra
+
+
+def independent(cfg,plan,changed=()):
+    """Give each review a different provider from its author where the user allows one."""
+    private = tools.lineage(plan)
+    out = []
+    for i,node in enumerate(plan):
+        if node["tool"]=="review":
+            author = out[node["inputs"][0]]
+            writer = route(cfg,author)["provider"] if author["tool"] in tools.AI else None
+            if private[i]:
+                node = {**node,"provider":"Local"}
+            elif not node.get("provider") or node["inputs"][0] in changed:
+                others = [p for p in cfg["modelProviders"] if p!=writer and p in models.available()
+                          and models.cost_authorized(cfg["routes"][p])]
+                node = {k:v for k,v in node.items() if k!="provider"}
+                if others:
+                    # Small local models are the weakest reviewers, so they come last.
+                    node["provider"] = min(others,key=lambda p:p=="Local")
+        out.append(node)
+    return out
 
 
 def route(cfg,node):
@@ -151,13 +235,13 @@ def route(cfg,node):
         target = cfg.get("routes",{}).get(selected)
         if target:
             return {**cfg,**target}
-        if selected=="Local" and cfg.get("economy"): # Legacy stored plan.
+        if selected=="Local" and (cfg.get("economy") or node["tool"]=="review"): # Legacy stored plan or a review of file-derived work.
             return {**cfg,"provider":"Local","model":models.MODELS["Local"],"rate":0}
         raise ValueError("Provider was not authorized for this task.")
     return cfg
 
 
-def preview(cfg,plan,*,used_calls=None,spent=None,completed=()):
+def preview(cfg,plan,*,used_calls=None,spent=None,completed=(),ask=()):
     done = set(completed)
     if used_calls is None:
         used_calls = int("ticket" in cfg)
@@ -184,20 +268,29 @@ def preview(cfg,plan,*,used_calls=None,spent=None,completed=()):
         if model:
             target = route(cfg,n)
             exposure = target["provider"]+" ("+target["model"]+") receives objective, instructions, selected excerpts and connected drafts"
+            if cfg.get("memories"):
+                exposure += f", plus listed workspace memory ({len(cfg['memories'])})"
         elif tool in tools.PLUGINS:
             exposure = tools.PLUGINS[tool]["url"]+" receives the approved tool argument"
         elif tool in tools.NETWORK:
             exposure = {"search":"DuckDuckGo receives the queries. Result pages are visited.","page":"Public page requests",
                         "github":"GitHub receives repository and file paths","repo":"GitHub receives repository and file paths","prices":"Yahoo Finance receives ticker and dates"}[tool]
+        if tool in ask:
+            exposure += " · Workspace policy requires approval"
         reason = (f"Needs outputs from {', '.join(str(d+1) for d in n['inputs'])}. " if n["inputs"] else "No upstream results required. ") + tools.TOOLS[tool][3]
-        tasks.append(dict(reason=reason,external=idx not in done and (tool in tools.NETWORK or (model and route(cfg,n)["provider"]!="Local")),output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model and idx not in done),reused=idx in done,provider=route(cfg,n)["provider"] if model else None,
+        tasks.append(dict(reason=reason,external=idx not in done and (tool in ask or tool in tools.NETWORK or (model and route(cfg,n)["provider"]!="Local")),output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model and idx not in done),reused=idx in done,provider=route(cfg,n)["provider"] if model else None,
                           tokens="~200–95,000" if model else "0",seconds="~1–45" if model else "~1–60" if tool in tools.NETWORK else "~0–5"))
-    return dict(tasks=tasks,calls=count,cost=cost,spent=spent,used_calls=used_calls,issues=issues,
+    cloud = any(n["tool"] in tools.AI and route(cfg,n)["provider"]!="Local" for n in plan)
+    sensitive = privacy.redact("\n".join([cfg["goal"],*(n["instruction"] for n in plan)]))[1] if cloud else {}
+    return dict(sensitive=sensitive,corrections=cfg.get("corrections",0),tasks=tasks,calls=count,cost=cost,spent=spent,used_calls=used_calls,issues=issues,
                 summary=f"{len(plan)} tasks will produce "+", ".join(sorted({tools.TOOLS[n['tool']][2] for n in plan}))+
                 f". {count} total model calls reserved including {used_calls} already used, before retries. Only approved steps can run.")
 
 
 def create(c,owner,cfg,plan,text,parent=None,*,accounting=None):
+    from . import limits
+    ensure_owner(c,owner)
+    limits.check_new_run(c,owner)
     j = uuid4().hex
     calls,fee = accounting or (0,0)
     if "ticket" in cfg:
@@ -230,19 +323,36 @@ def control(c,owner,j,op,data):
     if op=="delete":
         c.execute("DELETE FROM schedules WHERE owner=? AND name=?",(owner,j))
         c.execute("DELETE FROM orchestration_sessions WHERE owner=? AND parent=?",(owner,j))
+        memory.forget(c,owner,{"job":j})
+        c.execute("DELETE FROM evaluations WHERE owner=? AND job=?",(owner,j))
+        c.execute("UPDATE usage_log SET job=NULL WHERE owner=? AND job=?",(owner,j))
         c.execute("DELETE FROM jobs WHERE id=?",(j,))
         return None
     if data.get("version")!=row["version"]:
         raise ValueError("Stale plan. Refresh before continuing.")
+    rules = policy.load(c,owner)
     if op=="rate" and state=="finished":
         rating = budget(data,"rating",0,5)
         if rating<1:
             raise ValueError("Rate from 1 to 5.")
-        c.execute("UPDATE jobs SET rating=?,note=? WHERE id=?",(rating,str(data.get("note",""))[:500],j))
+        evaluation.rate(c,j,rating,data.get("task"))
+        if data.get("task") is None:
+            c.execute("UPDATE jobs SET rating=?,note=? WHERE id=?",(rating,str(data.get("note",""))[:500],j))
+            c.execute("UPDATE memories SET rating=? WHERE owner=? AND job=?",(rating,owner,j))
     elif op in ("revise","branch"):
         if op=="revise" and state!="pending":
             raise ValueError("Branch an approved run to change its plan.")
-        updated,nodes,text = prepare({**cfg,**data.get("changes",{}),"source":row["source"]})
+        changes = dict(data.get("changes",{}))
+        changes.pop("memories",None)
+        if "memory" in changes:
+            # Memories can be removed here, never added.
+            kept = changes.pop("memory")
+            changes["memories"] = [m for m in cfg.get("memories",[]) if isinstance(kept,list) and m["id"] in kept]
+        permitted = changes.get("allowed",cfg["allowed"])
+        if isinstance(permitted,list):
+            changes["allowed"] = [t for t in permitted if t not in policy.blocked(rules)]
+        updated,nodes,text = prepare({**cfg,**changes,"source":row["source"]})
+        policy.check_plan(rules,nodes)
         if op=="revise" and "ticket" in cfg and any(updated.get(k)!=cfg[k] for k in ("provider","rate","ticket","goal")):
             raise ValueError("Start a new run to change the planning receipt.")
         if op=="branch":
@@ -263,7 +373,8 @@ def control(c,owner,j,op,data):
         c.executemany("INSERT INTO tasks(job,idx,state,attempt) VALUES(?,?,'waiting',0)",[(j,i) for i in range(len(nodes))])
     elif op=="approve" and state=="pending":
         done = [t["idx"] for t in c.execute("SELECT idx FROM tasks WHERE job=? AND state='done'",(j,))]
-        estimate = preview(cfg,plan,used_calls=row["calls"],spent=row["spent"],completed=done)
+        policy.check_plan(rules,plan)
+        estimate = preview(cfg,plan,used_calls=row["calls"],spent=row["spent"],completed=done,ask=policy.ask(rules))
         required = [i for i,t in enumerate(estimate["tasks"]) if t["external"]]
         consent = data.get("external",[])
         if not isinstance(consent,list) or any(type(i)!=int for i in consent) or sorted(consent)!=required:
@@ -285,6 +396,17 @@ def control(c,owner,j,op,data):
         if not paused:
             raise ValueError("Pause record missing. Cannot safely restore the time budget.")
         c.execute("UPDATE jobs SET state='ready',deadline=deadline+? WHERE id=?",(max(0,time()-paused["at"]),j))
+    elif op=="accept" and state=="blocked":
+        failed = [t for t in c.execute("SELECT idx,error FROM tasks WHERE job=? AND state='failed'",(j,))]
+        if len(failed)!=1 or plan[failed[0]["idx"]]["tool"]!="review" or not (failed[0]["error"] or "").startswith("Review found:"):
+            raise ValueError("Only a draft stopped by its review can be accepted.")
+        i = failed[0]["idx"]
+        draft = json.loads(c.execute("SELECT result FROM tasks WHERE job=? AND idx=?",(j,plan[i]["inputs"][0])).fetchone()["result"])
+        draft.update(confidence="Accepted despite review",check="A person accepted this draft. "+failed[0]["error"])
+        c.execute("UPDATE tasks SET state='done',result=?,finished=? WHERE job=? AND idx=?",(json.dumps(draft),time(),j,i))
+        c.execute("UPDATE tasks SET state='waiting' WHERE job=? AND state='stopped'",(j,))
+        blocked = c.execute("SELECT at FROM events WHERE job=? AND kind='blocked' ORDER BY seq DESC LIMIT 1",(j,)).fetchone()
+        c.execute("UPDATE jobs SET state='ready',deadline=deadline+? WHERE id=?",(max(0,time()-blocked["at"]),j))
     elif op=="cancel" and state in LIVE:
         stop(c,j,"cancelled","Cancelled by operator")
     else:
@@ -320,9 +442,19 @@ def schedule(c,owner,j,data):
 def fire(c,now):
     for record in c.execute("SELECT * FROM schedules WHERE due<=? AND owner NOT IN (SELECT owner FROM switches WHERE stopped=1)",(now,)).fetchall():
         cfg,plan = json.loads(record["config"]),json.loads(record["plan"])
-        job = create(c,record["owner"],cfg,plan,record["source"],record["name"])
+        try:
+            job = create(c,record["owner"],cfg,plan,record["source"],record["name"])
+        except RunLimit:
+            # A full workspace must not stall dispatch for every other owner.
+            c.execute("UPDATE schedules SET due=? WHERE owner=? AND name=?",
+                      (now+3600,record["owner"],record["name"]))
+            continue
         if record["auto"]:
-            control(c,record["owner"],job,"approve",{"version":1})
+            try:
+                control(c,record["owner"],job,"approve",{"version":1})
+            except ValueError as exc:
+                # A stricter policy must not stop the scheduler. The run waits for a person.
+                event(c,job,"approval needed",info=str(exc)[:200])
         args = record["owner"],record["name"]
         if record["interval"]:
             next_due = record["due"]
@@ -338,6 +470,14 @@ def claim():
         now = time()
         c.execute("DELETE FROM schedules WHERE name IN (SELECT id FROM jobs WHERE expires<=?)",(now,))
         c.execute("DELETE FROM jobs WHERE expires<=?",(now,))
+        c.execute("DELETE FROM memories WHERE expires<=?",(now,))
+        c.execute("DELETE FROM evaluations WHERE at<?",(now-evaluation.KEEP_SECONDS,))
+        c.execute("DELETE FROM usage_log WHERE at<?",(now-ledger.KEEP_SECONDS,))
+        c.execute("DELETE FROM usage_pending WHERE at<?",(now-ledger.KEEP_SECONDS,))
+        c.execute("DELETE FROM hook_receipts WHERE created<?",(now-30*86400,))
+        c.execute("DELETE FROM account_tokens WHERE expires<=?",(now,))
+        c.execute("DELETE FROM email_verification_codes WHERE expires<=?",(now,))
+        c.execute("DELETE FROM oauth_attempts WHERE expires<=?",(now,))
         fire(c,now)
         c.execute("DELETE FROM planning WHERE created<?",(now-86400,))
         c.execute("DELETE FROM orchestration_sessions WHERE updated<?",(now-86400,))
@@ -354,7 +494,8 @@ def claim():
             if all(t["state"]=="done" for t in tasks):
                 expected = json.loads(row["config"]).get("checks",[])
                 if expected:
-                    bodies = [value for t in tasks for value in json.loads(t["result"]).get("files",{}).values()]
+                    bodies = [value for t in tasks for name,value in json.loads(t["result"]).get("files",{}).items()
+                              if name!="review.md"]
                     missing = [str(i+1) for i,x in enumerate(expected) if not any(x in b for b in bodies)]
                     if missing:
                         stop(c,j,"blocked","Failed output checks "+", ".join(missing))
@@ -362,6 +503,9 @@ def claim():
                     event(c,j,"evaluation",info=f"{len(expected)} expected fragments found")
                 c.execute("UPDATE jobs SET state='finished' WHERE id=?",(j,))
                 event(c,j,"finished")
+                kept = memory.capture(c,row,cfg,plan,[json.loads(t["result"]) for t in tasks])
+                if kept:
+                    event(c,j,"remembered",info=f"{kept} passages kept for future runs")
                 continue
             for t in tasks:
                 i = t["idx"]
@@ -375,6 +519,17 @@ def claim():
                 if t["attempt"]>=2 or (t["attempt"] and node["tool"] in tools.PLUGINS) or node["tool"] not in allowed():
                     stop(c,j,"blocked","Attempt limit reached or permission revoked")
                     break
+                rules = policy.load(c,row["owner"])
+                try:
+                    policy.check_plan(rules,[node])
+                except ValueError:
+                    stop(c,j,"blocked","Workspace policy no longer allows task "+str(i+1))
+                    break
+                if node["tool"] in policy.ask(rules) and not c.execute(
+                    "SELECT 1 FROM events WHERE job=? AND idx=? AND kind='external task approved' AND info=?",
+                    (j,i,f"v{row['version']}")).fetchone():
+                    stop(c,j,"blocked","Workspace policy now requires explicit task approval")
+                    break
                 cfg = route(cfg,node)
                 is_ai = node["tool"] in tools.AI
                 if is_ai and not models.cost_authorized(cfg):
@@ -382,6 +537,18 @@ def claim():
                     break
                 if is_ai and (row["calls"]>=cfg["calls"] or row["spent"]+cfg["rate"]>cfg["money"]):
                     stop(c,j,"blocked","Call or money budget exhausted before dispatch")
+                    break
+                if is_ai and (rules["month_money"] is not None or rules["month_tokens"] is not None):
+                    active = c.execute("""SELECT 1 FROM tasks t JOIN jobs j ON j.id=t.job WHERE j.owner=?
+                        AND t.state='running' AND t.lease>? AND NOT(t.job=? AND t.idx=?) LIMIT 1""",
+                        (row["owner"],now,j,i)).fetchone()
+                    planning = c.execute("SELECT 1 FROM orchestration_sessions WHERE owner=? AND state='planning' AND updated>? LIMIT 1",
+                                         (row["owner"],now-120)).fetchone()
+                    if active or planning:
+                        continue
+                limit = policy.over_limit(c,row["owner"],rules,cfg["rate"]) if is_ai else None
+                if limit:
+                    stop(c,j,"blocked",limit)
                     break
                 token = uuid4().hex
                 c.execute("UPDATE jobs SET state='running',calls=calls+?,spent=spent+? WHERE id=?",
@@ -391,8 +558,75 @@ def claim():
                 if node["inputs"]:
                     event(c,j,"handoff",i,"Received completed tasks "+", ".join(str(d+1) for d in node["inputs"]))
                 event(c,j,"started",i,f"Attempt {t['attempt']+1}")
+                if is_ai:
+                    results = {k:json.loads(tasks[k]["result"]) for k in memory.ancestors(plan,i)}
+                    shared = memory.notes(plan,i,results,cfg["goal"])
+                    if shared:
+                        cfg = {**cfg,"notes":shared}
+                if node["tool"] in ("search","page"):
+                    cfg = {**cfg,"domains":{k:rules[k] for k in ("allow","deny")}}
                 return (j,i,token,node,cfg,row["source"] if node["tool"] in tools.FILES else "",
-                        [json.loads(tasks[d]["result"]) for d in node["inputs"]],t["error"] or "")
+                        [json.loads(tasks[d]["result"]) for d in node["inputs"]],
+                        "\n\n".join(x for x in (feedback(c,j,i,t) if is_ai else "",t["error"]) if x))
+
+
+def feedback(c,j,i,task):
+    """What an earlier check found wrong with this task's previous result."""
+    found = c.execute("SELECT detail FROM corrections WHERE job=? AND target=? ORDER BY round DESC LIMIT 1",(j,i)).fetchone()
+    if not found:
+        return ""
+    before = json.loads(task["result"] or "{}").get("content","")[:20000]
+    return ("An independent check rejected your previous version. Return a complete corrected version, not a list of changes.\n"
+            "Problems found:\n"+found["detail"]+"\n\nPrevious version:\n"+before)
+
+
+def correct(c,j,i,target,reason,detail):
+    """Send a rejected result back to its author, inside the approved limits. Returns False when that is not possible.
+
+    Tools, providers and destinations stay exactly as approved. Only model calls already within the limit are used.
+    """
+    row = c.execute("SELECT * FROM jobs WHERE id=?",(j,)).fetchone()
+    cfg,plan = json.loads(row["config"]),json.loads(row["plan"])
+    while plan[target]["tool"]=="review":
+        target = plan[target]["inputs"][0]
+    used = c.execute("SELECT count(*) AS n FROM corrections WHERE job=?",(j,)).fetchone()["n"]
+    if used>=cfg.get("corrections",0) or plan[target]["tool"] not in tools.AI:
+        return False
+    again = {target}
+    for k in range(target+1,len(plan)):
+        # Tests stay fixed while the code is repaired, so a fix cannot weaken them.
+        if again&set(plan[k]["inputs"]) and not (plan[target]["tool"]=="develop" and plan[k]["tool"]=="tests"):
+            again.add(k)
+    rates = [route(cfg,plan[k])["rate"] for k in again if plan[k]["tool"] in tools.AI]
+    if row["calls"]+len(rates)>cfg["calls"] or row["spent"]+sum(rates)>cfg["money"]:
+        event(c,j,"correction skipped",target,"Not enough calls or budget left")
+        return False
+    c.execute("INSERT INTO corrections VALUES(?,?,?,?,?,?)",(j,i,target,used+1,detail[:12000],time()))
+    for k in sorted(again):
+        c.execute("UPDATE tasks SET state='waiting',attempt=0,token=NULL,error=NULL WHERE job=? AND idx=?",(j,k))
+    event(c,j,"correction",target,f"Round {used+1} of {cfg['corrections']}. {reason}")
+    return True
+
+
+def replan(owner,j):
+    """Ask the planner once for a different approach. The proposal waits for approval as a new run."""
+    from . import orchestrator
+    with db(read=True) as c:
+        row = get(c,owner,j)
+        if (row["state"]!="blocked" or not json.loads(row["config"]).get("replan")
+                or c.execute("SELECT 1 FROM events WHERE job=? AND kind='recovery proposal'",(j,)).fetchone()):
+            return
+    try:
+        proposal = orchestrator.begin(owner,{"id":j,"version":row["version"]},recovery=True)
+        if proposal["status"]=="ready":
+            child = orchestrator.commit(owner,{"session":proposal["session"]},lambda c,who,k:k)
+            note = "replanned","New plan awaiting approval: "+child
+        else:
+            note = "replan needs input",proposal.get("question") or proposal.get("message") or "Open the saved proposal"
+    except (ValueError,LookupError) as exc:
+        note = "replan skipped",models.mask(str(exc))[:200]
+    with db() as c:
+        event(c,j,note[0],info=note[1])
 
 
 def renew_lease(j,i,token):
@@ -433,32 +667,60 @@ def work():
         return False
     j,i,token,node,cfg,text,parents,previous = job
     usage = {}
+    with db(read=True) as c:
+        row = c.execute("SELECT owner FROM jobs WHERE id=?",(j,)).fetchone()
+        if not row:
+            return True
+        owner = row["owner"]
     def generate(instruction,context,evidence):
-        content,inputs,total = models.complete(cfg,instruction+tools.QUESTION_PROTOCOL,context,evidence,previous)
+        # Give each task its own response contract. A source answer and a
+        # review verdict must not compete with a clarification JSON example.
+        response_mode = ("review" if node["tool"]=="review" else
+                         "sourced" if node["tool"] in ("digest","synthesize") else
+                         "clarifiable")
+        content,inputs,total = ledger.call(owner,{**cfg,"response_mode":response_mode},node["tool"],
+                                           (instruction,context,evidence,previous),job=j,index=i)
         usage.update(input=inputs,total=total)
         return content
     error = None
     retry = False
     clarification = False
+    outcome = "done"
+    fix = None
+    replannable = False
     try:
         with lease_heartbeat(j,i,token):
             result = tools.perform(node,parents,cfg,text,generate)
+            if node["tool"] in tools.AI:
+                result["by"] = {"provider":cfg["provider"],"model":cfg["model"]}
             encoded = json.dumps(result,allow_nan=False)
             if len(encoded)>32000000:
                 raise PermissionError("Output too large")
     except tools.TestsFailed as exc:
-        # Rerunning identical code cannot help. Recovery replans the implementation.
+        outcome = "rejected"
+        # Rerunning identical code cannot help. The author gets the output, then recovery replans.
         error = models.mask(str(exc))[:400]
+        fix = node["inputs"][exc.target],error[:160],exc.detail
+        replannable = True
+    except review.ReviewFailed as exc:
+        outcome = "rejected"
+        error = models.mask(str(exc))[:400]
+        fix = node["inputs"][0],error[:160],"\n".join(f"- {x['severity']}: {x['problem']}"+(f' ("{x["quote"]}")' if x["quote"] else "") for x in exc.issues)
+        replannable = True
     except tools.sandbox.SandboxUnavailable as exc:
+        outcome = None
         error = str(exc)[:200]
     except tools.NeedsInput as exc:
         error = "Needs input: "+models.mask(str(exc))[:400]
         clarification = True
+        outcome = None
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         error,retry = f"Provider HTTP {code}",code in (408,429) or code>=500
+        outcome = "unavailable"
     except (httpx.TransportError,TimeoutError,ConnectionError):
         error,retry = "Connection interrupted",True
+        outcome = "unavailable"
     except ValueError as exc:
         if node["tool"] in tools.NETWORK:
             error = {"search":"Search unavailable. Supply a readable public HTTPS page in a new plan.",
@@ -467,22 +729,41 @@ def work():
                      "repo":"Repository unavailable. Check its public URL and GitHub limits."}.get(node["tool"],"Source unavailable or unsupported.")
         else:
             error = models.mask(str(exc))[:150] if type(exc)==ValueError else "Invalid provider response"
+            outcome = "invalid"
         retry = True
+        replannable = True
     except tools.extensions.SettingsChanged as exc:
+        outcome = None
         error = str(exc)
+    except InstallationLimit as exc:
+        error = str(exc)
+        outcome = None
     except PermissionError:
         error = "Permission denied, output too large or model unavailable"
+        outcome = None
     except Exception:
         error = "Invalid output or unavailable dependency"
+        outcome = "invalid"
     if node["tool"] in tools.PLUGINS:
         retry = False
     with db() as c:
-        t = c.execute("""SELECT t.attempt,t.lease,j.deadline,j.expires,j.state AS job_state FROM tasks t JOIN jobs j ON t.job=j.id
+        t = c.execute("""SELECT t.attempt,t.lease,t.started,j.owner,j.deadline,j.expires,j.state AS job_state FROM tasks t JOIN jobs j ON t.job=j.id
                          WHERE job=? AND idx=? AND token=? AND t.state='running'""",(j,i,token)).fetchone()
         if not t or t["lease"]<=time():
             return True
         if t["expires"]<=time() or (t["job_state"]!="paused" and t["deadline"]<=time()):
             stop(c,j,"blocked","Time budget exhausted")
+            return True
+        final = not error or not retry or t["attempt"]>=2
+        rounds = c.execute("SELECT count(*) AS n FROM corrections WHERE job=? AND target=?",(j,i)).fetchone()["n"]
+        if outcome=="rejected":
+            evaluation.reject(c,j,fix[0])
+            if node["tool"]=="review":
+                # The reviewer did its job; the author's result was the one rejected.
+                evaluation.record(c,t["owner"],j,i,node,cfg,"done",t["attempt"],time()-t["started"],usage.get("total"))
+        elif outcome and final:
+            evaluation.record(c,t["owner"],j,i,node,cfg,outcome,t["attempt"]+rounds,time()-t["started"],usage.get("total"))
+        if fix and correct(c,j,i,*fix):
             return True
         if error:
             state = "waiting" if retry and t["attempt"]<2 else "failed"
@@ -490,8 +771,15 @@ def work():
             event(c,j,"clarification" if clarification else "retry" if state=="waiting" else "failed",i,error)
             if state=="failed":
                 stop(c,j,"blocked","Human review required")
+            else:
+                replannable = False
         else:
+            replannable = False
             c.execute("""UPDATE tasks SET state='done',token=NULL,result=?,usage=?,finished=?,error=NULL
                          WHERE job=? AND idx=?""",(encoded,json.dumps(usage),time(),j,i))
             event(c,j,"completed",i,result["check"])
+            if result.get("withheld"):
+                event(c,j,"passages withheld",i,f"{len(result['withheld'])} looked like instructions to an AI")
+    if replannable:
+        replan(owner,j)
     return True

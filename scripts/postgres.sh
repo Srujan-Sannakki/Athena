@@ -1,9 +1,13 @@
-# Shared macOS PostgreSQL startup. Source from the repository root.
+# Source from a launcher after changing into the Athena directory.
+# An explicit DSN always takes precedence over the private local cluster.
 if [[ -z "${ATHENA_DATABASE_URL:-}" ]]; then
     if ! brew list --versions postgresql@17 >/dev/null; then
         brew install postgresql@17
     fi
     pg="$(brew --prefix postgresql@17)/bin"
+    # The Homebrew pgvector bottle only supports selected PostgreSQL majors.
+    # Build from the pinned upstream release if our PG17 files are missing.
+    bash scripts/install-pgvector.sh "$pg/pg_config"
     base="$PWD/.athena-pg"
     mkdir -p -m 700 "$base"
     if [[ ! -f "$base/data/PG_VERSION" ]]; then
@@ -15,7 +19,7 @@ if [[ -z "${ATHENA_DATABASE_URL:-}" ]]; then
     fi
     export PGHOST="$base" PGPORT=55432
     export ATHENA_DATABASE_URL="dbname=postgres"
-    if [[ -s "${ATHENA_STUDIO_DB:-.athena-studio.sqlite3}" ]]; then
+    if [[ -s "${ATHENA_STUDIO_DB:-.athena-studio.sqlite3}" || -s .athena.sqlite3 ]]; then
         .venv/bin/python -m studio.migrate
     fi
 fi

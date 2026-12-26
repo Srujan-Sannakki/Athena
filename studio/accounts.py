@@ -1,5 +1,6 @@
 """Local accounts. An email is a login identifier, never proof of mailbox ownership."""
 import hashlib
+import os
 import re
 import secrets
 from threading import BoundedSemaphore
@@ -10,6 +11,7 @@ from . import engine as e
 
 COOKIE = "athena_login"
 TTL = 86400
+MIN_PASSWORD_LENGTH = 6
 slots = BoundedSemaphore(2)
 
 
@@ -29,8 +31,8 @@ def validate(email, password):
     email = email.strip().lower()
     if not re.fullmatch(r"[a-z0-9_+.%'-]{1,64}@[a-z0-9-]+(?:[.][a-z0-9-]+)+", email):
         raise HTTPException(422, "Enter a valid email address.")
-    if not isinstance(password, str) or not 12<=len(password)<=256 or not password.strip():
-        raise HTTPException(422, "Use a password of 12 to 256 characters.")
+    if not isinstance(password, str) or not MIN_PASSWORD_LENGTH<=len(password)<=256 or not password.strip():
+        raise HTTPException(422, f"Use a password of {MIN_PASSWORD_LENGTH} to 256 characters.")
     return email
 
 
@@ -74,12 +76,70 @@ def throttle(request,email):
 def logout(request,response):
     with e.db() as c:
         c.execute("DELETE FROM logins WHERE digest=?",(digest(request.cookies.get(COOKIE,"")),))
+    clear_cookies(response)
+
+
+def clear_cookies(response):
     response.delete_cookie(COOKIE,httponly=True,samesite="strict")
     response.delete_cookie("athena_session",httponly=True,samesite="strict")
+    response.delete_cookie("athena_google",httponly=True,samesite="lax")
 
 
-def authenticate(request,response,action,data):
+def require_confirmation(data):
+    if data.get("confirmation") != "DELETE":
+        raise HTTPException(422, "Type DELETE to confirm permanent account deletion.")
+
+
+def require_delete_session(c, owner, session_digest):
+    if not c.execute("SELECT 1 FROM logins WHERE owner=? AND digest=? AND expires>?",
+                     (owner, session_digest, time())).fetchone():
+        raise HTTPException(401, "Sign in again before deleting your account.")
+
+
+def purge(c, owner):
+    """Delete exactly one authenticated personal account; caller proves identity."""
+    account = c.execute("SELECT email FROM accounts WHERE owner=?", (owner,)).fetchone()
+    if not account:
+        raise HTTPException(404, "Account unavailable.")
+    # Receipt rows are not foreign-keyed because they can outlive a job.
+    c.execute("""DELETE FROM hook_receipts WHERE owner=? OR hook IN
+                 (SELECT digest FROM hooks WHERE owner=?) OR job IN (SELECT id FROM jobs WHERE owner=?)""",
+              (owner, owner, owner))
+    # Tasks, events, corrections and comments cascade from jobs. Authentication,
+    # OAuth, notifications and verification records cascade from accounts.
+    for table in ("usage_pending", "usage_log", "evaluations", "memories", "planning",
+                  "orchestration_sessions", "schedules", "hooks", "library", "policies",
+                  "switches", "jobs"):
+        c.execute(f"DELETE FROM {table} WHERE owner=?", (owner,))
+    c.execute("DELETE FROM attempts WHERE key=?", (digest(account["email"]),))
+    c.execute("DELETE FROM accounts WHERE owner=?", (owner,))
+
+
+def delete_account(request, response, data):
+    require_confirmation(data)
+    current_account = current(request)
+    if not current_account:
+        raise HTTPException(401, "Sign in before deleting your account.")
+    owner, email = current_account
+    password = data.get("password")
+    validate(email, password)
+    throttle(request, email)
+    with e.db() as c:
+        require_delete_session(c, owner, digest(request.cookies.get(COOKIE, "")))
+        row = c.execute("SELECT salt,verifier FROM accounts WHERE owner=?", (owner,)).fetchone()
+        if not row or not secrets.compare_digest(password_hash(password, row["salt"]), row["verifier"]):
+            raise HTTPException(422, "Incorrect password. If you use Google sign-in, confirm with Google instead.")
+        purge(c, owner)
+    clear_cookies(response)
+    return {"ok": True}
+
+
+def authenticate(request,response,action,data,background=None):
+    from . import product, identity
     email = validate(data.get("email"),data.get("password"))
+    required = action=="register" and product.require_verification()
+    if required and not product.mail_enabled():
+        raise HTTPException(503,"Email registration is unavailable until verification email is configured. Use Google sign-in if available.")
     throttle(request,email)
     with e.db() as c:
         account = c.execute("SELECT * FROM accounts WHERE email=?",(email,)).fetchone()
@@ -92,24 +152,30 @@ def authenticate(request,response,action,data):
         raise HTTPException(401,"Incorrect email or password.")
     owner = "user-"+secrets.token_hex(24) if register else account["owner"]
     token = secrets.token_hex(32)
+    verification_token = None
     with e.db() as c:
         if register:
             if not c.execute("INSERT INTO accounts VALUES(?,?,?,?) ON CONFLICT(email) DO NOTHING",
                              (email,owner,salt,result)).rowcount:
                 raise HTTPException(409,"Account unavailable. Try signing in.")
+            if required:
+                c.execute("INSERT INTO verification_required VALUES(?)", (owner,))
+                verification_token = identity.issue_verification_code(c, owner)
         elif not c.execute("SELECT 1 FROM accounts WHERE owner=? AND verifier=?",(owner,result)).fetchone():
             raise HTTPException(401,"Sign in again.")
         old = previous(request)
         if register and old and data.get("importPrevious") is True:
-            for table in ("jobs","library","schedules","planning","orchestration_sessions","hooks","switches"):
+            for table in ("jobs","library","memories","evaluations","policies","usage_log","schedules","planning","orchestration_sessions","hooks","switches"):
                 c.execute(f"UPDATE {table} SET owner=? WHERE owner=?",(owner,old))
         c.execute("DELETE FROM logins WHERE digest=?",(digest(request.cookies.get(COOKIE,"")),))
         c.execute("INSERT INTO logins VALUES(?,?,?)",(digest(token),owner,time()+TTL))
         c.execute("DELETE FROM attempts WHERE key=?",(digest(email),))
-    response.set_cookie(COOKIE,token,httponly=True,secure=request.url.scheme=="https",
+    response.set_cookie(COOKIE,token,httponly=True,secure=request.url.scheme=="https" or os.getenv("ATHENA_PRODUCTION")=="1",
                         samesite="strict",max_age=TTL)
     if register:
         response.delete_cookie("athena_session",httponly=True,samesite="strict")
+    if verification_token:
+        identity.deliver_token(email, "verify", verification_token, background)
     return {"email":email}
 
 
@@ -124,6 +190,9 @@ def reset(email,password):
             raise ValueError("Unknown account.")
         c.execute("DELETE FROM logins WHERE owner=(SELECT owner FROM accounts WHERE email=?)",(email,))
         c.execute("DELETE FROM attempts WHERE key=?",(digest(email),))
+        c.execute("DELETE FROM account_tokens WHERE owner=(SELECT owner FROM accounts WHERE email=?)",(email,))
+        c.execute("DELETE FROM email_verification_codes WHERE owner=(SELECT owner FROM accounts WHERE email=?)",(email,))
+        c.execute("DELETE FROM oauth_attempts WHERE link_owner=(SELECT owner FROM accounts WHERE email=?)",(email,))
 
 
 if __name__=="__main__":

@@ -2,7 +2,7 @@
 
 [Documentation](README.md) / Architecture
 
-Studio runs in a single FastAPI process. Three background workers use the athena_studio schema in PostgreSQL. The original dashboard keeps separate tables in the same database. Studio uses repeatable-read snapshots and a transaction-scoped advisory lock to serialize writes across processes. Tool calls run outside the lock. SQLite remains available via --sqlite.
+Studio runs in a single FastAPI process. Three background workers use the athena_studio schema in PostgreSQL. The original dashboard keeps separate tables in the same database. Studio uses repeatable-read snapshots and a transaction-scoped advisory lock to serialize writes across processes. Tool calls run outside the lock. PostgreSQL is the sole runtime database; the legacy CSV workflow uses another schema in the same database. pgvector runs semantic retrieval, and SQLite files are read only by the migration utility.
 
 ## Follow one run
 

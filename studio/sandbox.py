@@ -1,4 +1,5 @@
 """Run generated Python in a throwaway container. There is no host fallback."""
+import ast
 import json
 import os
 import re
@@ -21,7 +22,11 @@ for name, body in job["files"].items():
 sys.path.insert(0, "/tmp")
 sys.stdin = open(os.devnull)
 if job["mode"] == "tests":
-    unittest.main(module="test_solution", argv=["tests"])
+    nonce = job.pop("nonce")
+    found = unittest.TextTestRunner(stream=sys.stderr).run(unittest.defaultTestLoader.loadTestsFromName("test_solution"))
+    print("\\nATHENA-RESULT", nonce, found.testsRun - len(found.skipped), len(found.failures) + len(found.errors) + len(found.unexpectedSuccesses),
+          file=sys.__stderr__, flush=True)
+    sys.exit(0 if found.wasSuccessful() else 1)
 else:
     runpy.run_path("solution.py", run_name="__main__")
 """
@@ -42,9 +47,22 @@ def settings():
     return os.getenv("ATHENA_SANDBOX_IMAGE", "python:3.12-slim"), seconds
 
 
+def hollow(source):
+    """The same module with every function body removed."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            node.body = [ast.Return(ast.Constant(None))]
+    return ast.unparse(ast.fix_missing_locations(tree))
+
+
 def command(docker, name, image):
-    return [docker, "run", "--rm", "-i", "--name", name, "--pull", "never",
-            "--network", "none", "--read-only", "--cap-drop", "ALL",
+    runtime = os.getenv("ATHENA_SANDBOX_RUNTIME", "")
+    if not re.fullmatch(r"[\w.-]{0,40}", runtime):
+        raise ValueError("Invalid ATHENA_SANDBOX_RUNTIME.")
+    return [docker, "run", *(["--runtime", runtime] if runtime else []), "--rm", "-i", "--name", name, "--pull", "never",
+            "--network", "none", "--ipc", "none", "--hostname", "sandbox", "--read-only",
+            "--ulimit", "nofile=128", "--ulimit", "core=0", "--ulimit", "fsize=8388608", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges", "--user", "65534:65534",
             "--memory", "256m", "--memory-swap", "256m", "--cpus", "1", "--pids-limit", "64",
             "--tmpfs", "/tmp:rw,size=16m,noexec,nosuid,mode=1777", "--log-driver", "none",
@@ -58,7 +76,8 @@ def run(files, mode):
         raise ValueError("Sandbox accepts only the expected source and test files.")
     if any(not isinstance(body, str) for body in files.values()):
         raise ValueError("Sandbox source must be text.")
-    payload = json.dumps({"files": files, "mode": mode}).encode()
+    nonce = uuid4().hex
+    payload = json.dumps({"files": files, "mode": mode, "nonce": nonce}).encode()
     if len(payload) > 262144:
         raise ValueError("Sandbox input exceeds 256 KiB.")
     if not enabled():
@@ -130,14 +149,16 @@ def run(files, mode):
     if "ATHENA-SANDBOX-STARTED" not in err and not timed_out:
         raise SandboxUnavailable(f"Sandbox did not start. Check the Docker service and run: docker pull {image}")
     err = err.replace("ATHENA-SANDBOX-STARTED\n", "")
+    # A result line without this run's one-time code was printed by the program, not the runner.
+    verdict = re.search(rf"^ATHENA-RESULT {nonce} (\d+) (\d+)$", err, re.M)
+    err = re.sub(r"\n?^ATHENA-RESULT .*$\n?", "", err, flags=re.M)
     output = out + ("\n" if out and err else "") + err
     if timed_out:
         output += f"\n[stopped: exceeded {seconds} seconds]"
     if overflow:
         output += "\n[stopped: output limit reached]"
-    ran = re.search(r"^Ran (\d+) tests? in ", err, re.M)
-    tests = int(ran[1]) if ran else 0
+    tests = int(verdict[1]) if verdict else 0
     passed = not timed_out and not overflow and process.returncode == 0
     if mode == "tests":
-        passed = passed and tests > 0 and bool(re.search(r"^OK\b", err, re.M))
+        passed = passed and tests > 0 and verdict[2] == "0"
     return {"passed": passed, "exit": process.returncode, "output": output.strip(), "tests": tests}

@@ -23,7 +23,7 @@ from core.planning import plan_totals, plan_with_model
 from runs import POLICIES
 from core.monitoring import monitor
 from core import goals
-from studio import api as studio_api
+from studio import api as studio_api, storage
 from core.research import repository, steps, DEFAULT
 from core.web_sources import public_url
 from core.workflows import MODES, REGISTRY, resolve_mode, run_workflow
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS athena_plans (
 
 
 def connect():
-    return psycopg.connect(os.environ["ATHENA_DATABASE_URL"], row_factory=dict_row, connect_timeout=5)
+    return psycopg.connect(storage.url(), row_factory=dict_row, connect_timeout=5)
 
 
 def save_call(call):
@@ -109,6 +109,7 @@ async def lifespan(app):
         db.execute(SCHEMA)
     studio_api.e.init()
     workers = [asyncio.create_task(studio_api.worker()) for _ in range(3)]
+    workers.append(asyncio.create_task(studio_api.memory_worker()))
     task = asyncio.create_task(watch())
     try:
         yield

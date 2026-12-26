@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Release-gate test runner. Creates a separate temporary PostgreSQL cluster;
+# never connects to the application's database or changes its SQLite backups.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mode="${1:-}"
+if [[ -n "$mode" && "$mode" != "--live" ]]; then
+    echo "Usage: bash scripts/qa-local.sh [--live]" >&2
+    exit 2
+fi
+if [[ ! -x .venv/bin/python ]]; then
+    echo "Create Athena's .venv and install requirements first." >&2
+    exit 2
+fi
+pg="${ATHENA_QA_PG_BIN:-$(brew --prefix postgresql@17)/bin}"
+for executable in initdb pg_ctl psql createdb; do
+    [[ -x "$pg/$executable" ]] || { echo "Missing $pg/$executable" >&2; exit 2; }
+done
+mkdir -p .athena-qa
+report="$PWD/.athena-qa/$(date +%Y%m%d-%H%M%S)-$$.log"
+temp="$(mktemp -d /tmp/athena-qa.XXXXXX)"
+cleanup() {
+    if "$pg/pg_ctl" -D "$temp/data" status >/dev/null 2>&1; then
+        if ! "$pg/pg_ctl" -D "$temp/data" -m fast -w stop >/dev/null 2>&1; then
+            echo "Could not stop temporary PostgreSQL; retaining $temp for inspection." >&2
+            return
+        fi
+    fi
+    rm -rf -- "$temp"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+run_qa() {
+echo "Athena QA report: $report"
+echo "Creating a disposable PostgreSQL cluster; existing databases are untouched."
+"$pg/initdb" -D "$temp/data" --encoding=UTF8 --locale=C -A trust >/dev/null
+"$pg/pg_ctl" -D "$temp/data" -l "$temp/startup.log" -o "-k '$temp' -c listen_addresses='' -p 55433" -w start || {
+    cat "$temp/startup.log" 2>/dev/null || true
+    exit 1
+}
+# Do not inherit PG connection/service settings or production DSNs.
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGDATABASE PGUSER PGPASSWORD PGOPTIONS ATHENA_DATABASE_URL ATHENA_LEGACY_SCHEMA
+export PGHOST="$temp" PGPORT=55433
+"$pg/createdb" -h "$temp" -p 55433 athena_qa
+export ATHENA_TEST_DATABASE_URL="dbname=athena_qa host=$temp port=55433"
+# Eliminate production secrets and config. The integration tests use controlled mocks.
+# Preserve explicitly configured local model and embedding settings only.
+for key in $(compgen -e); do
+    case "$key" in
+        ATHENA_TEST_DATABASE_URL|ATHENA_LOCAL_MODEL|ATHENA_EMBED_MODEL|ATHENA_LOCAL_CONTEXT|ATHENA_OLLAMA_URL|ATHENA_QA_PG_BIN) ;;
+        ATHENA_*|GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY) unset "$key" ;;
+    esac
+done
+# Optional isolated code execution check when Docker and its image already exist.
+if command -v docker >/dev/null && docker image inspect python:3.12-slim >/dev/null 2>&1; then
+    export ATHENA_SANDBOX_TEST_IMAGE=python:3.12-slim
+else
+    echo "Docker sandbox live check unavailable (requires Docker and python:3.12-slim image)."
+fi
+status=0
+bash scripts/check.sh || status=$?
+if [[ "$status" -eq 0 ]]; then
+    echo "Running synthetic real-objective acceptance tests."
+    if [[ "$mode" == "--live" ]]; then
+        .venv/bin/python -m scripts.qa_objectives --live || status=$?
+    else
+        .venv/bin/python -m scripts.qa_objectives || status=$?
+    fi
+fi
+echo "QA exit status: $status"
+echo "Report saved: $report"
+return "$status"
+}
+run_qa 2>&1 | tee "$report"

@@ -3,7 +3,6 @@ from http.client import HTTPResponse
 from io import BytesIO, StringIO
 import json
 from pathlib import Path
-import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -11,7 +10,8 @@ import time
 from types import SimpleNamespace
 import unittest
 
-from runs import SCHEMA
+from runs import init
+from tests.test_storage import isolated_postgres
 from web_app import AthenaHandler
 
 
@@ -45,12 +45,9 @@ class ResponseReader:
 
 class BrowserApiTests(unittest.TestCase):
     def setUp(self):
-        temporary = TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.database = Path(temporary.name) / "athena.sqlite3"
-        with closing(sqlite3.connect(self.database)) as connection:
-            connection.executescript(SCHEMA)
-        self.server = SimpleNamespace(database=self.database, server_port=8000)
+        self.enterContext(isolated_postgres())
+        init()
+        self.server = SimpleNamespace(server_port=8000)
 
     def http(self, method, path, body=b"", headers=None):
         request_headers = {
@@ -94,7 +91,7 @@ class BrowserApiTests(unittest.TestCase):
         self.assertEqual((status, approved["state"]), (200, "approved"))
 
         with subprocess.Popen(
-            [sys.executable, "runs.py", "--db", str(self.database), "worker", "--watch"],
+            [sys.executable, "runs.py", "worker", "--watch"],
             cwd=ROOT, stdout=subprocess.DEVNULL,
         ) as worker:
             try:
@@ -135,7 +132,7 @@ class BrowserApiTests(unittest.TestCase):
         path = "/api/runs/" + run["id"]
         self.assertEqual(self.http("POST", path + "/approve", b'{"version":1}')[0], 200)
         subprocess.run(
-            [sys.executable, "runs.py", "--db", str(self.database), "worker"],
+            [sys.executable, "runs.py", "worker"],
             cwd=ROOT, check=True, capture_output=True,
         )
         final = self.http("GET", path)[1]

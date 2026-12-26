@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 from studio import engine as e, tools, models
 from studio.api import update, snapshot
+from tests.test_storage import isolated_postgres
 
 LOGIN = dict(email="local@example.org",password="test account password")
 DATA = dict(goal="Summarize revenue", flow="data", group="Region", amount="amt", unit="INR",
@@ -18,14 +19,7 @@ DOC = dict(goal="List actions",flow="notes",source="Meeting\nTODO: Report\nActio
 
 class StudioTests(unittest.TestCase):
     def setUp(self):
-        env=patch.dict("os.environ",ATHENA_DATABASE_URL="")
-        env.start()
-        self.addCleanup(env.stop)
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        db = patch.object(e,"DB",Path(temp.name)/"db")
-        db.start()
-        self.addCleanup(db.stop)
+        self.enterContext(isolated_postgres())
         e.init()
 
     def create(self,data=DATA,approve=True):
@@ -262,6 +256,19 @@ class StudioTests(unittest.TestCase):
         update("a","plan_abandon",draft)
         self.assertEqual(update("a","plan_status",draft)["status"],"abandoned")
 
+    def test_malformed_document_clarification_retries_within_budget(self):
+        run=self.create(dict(provider="Local",flow="document",goal="Summarize inventory threshold and lead time",
+                             source="Reorder inventory when stock reaches 18 units. Lead time is 42 days.",calls=2))
+        mistaken=json.dumps({"athena_question":"Reorder at 18 units; lead time is 42 days."})
+        with patch.object(models,"complete",side_effect=[(mistaken,10,20),("Reorder at 18 units; lead time is 42 days [1].",10,20)]) as model:
+            done=self.finish(run)
+        self.assertEqual(done["state"],"finished")
+        self.assertEqual(done["calls"],2)
+        self.assertEqual(model.call_count,2)
+        self.assertEqual(model.call_args_list[0].args[0]["response_mode"],"sourced")
+        self.assertIn("direct Markdown answer",model.call_args_list[1].args[-1])
+        self.assertIn("analysis.md",done["tasks"][0]["files"])
+
     def test_agent_question_and_recovery_preserves_checkpoint(self):
         plan=[dict(role="Writer",tool="write",instruction="Draft introduction",inputs=[]),
               dict(role="Editor",tool="edit",instruction="Edit for audience",inputs=[0])]
@@ -396,7 +403,7 @@ class StudioTests(unittest.TestCase):
             c.cookies.set("athena_session",legacy,domain="testserver.local")
             job=update(accounts.digest(legacy),"create",DOC)
             self.assertTrue(c.get("/studio-api/session").json()["previous"])
-            auth("register",importPrevious=True).raise_for_status()
+            auth("register",password="s3cret",importPrevious=True).raise_for_status()
             self.assertEqual(c.get("/studio-api/home").json()["runs"][0]["id"],job["id"])
             token=c.cookies[accounts.COOKIE]
             self.assertEqual(auth("register",email=LOGIN["email"].upper()).status_code,409)
@@ -404,13 +411,13 @@ class StudioTests(unittest.TestCase):
             c.cookies.set(accounts.COOKIE,token,domain="testserver.local")
             self.assertEqual(c.get("/studio-api/home").status_code,401)
             self.assertEqual(auth("login",password="incorrect password").status_code,401)
-            auth("login",email=LOGIN["email"].upper()).raise_for_status()
+            auth("login",email=LOGIN["email"].upper(),password="s3cret").raise_for_status()
             self.assertNotEqual(token,c.cookies[accounts.COOKIE])
             self.assertEqual(c.get("/studio-api/home").json()["runs"][0]["id"],job["id"])
-            accounts.reset(LOGIN["email"],"changed test password")
+            accounts.reset(LOGIN["email"],"n3wPwd")
             self.assertEqual(c.get("/studio-api/home").status_code,401)
-            self.assertEqual(auth("login").status_code,401)
-            auth("login",password="changed test password").raise_for_status()
+            self.assertEqual(auth("login",password="s3cret").status_code,401)
+            auth("login",password="n3wPwd").raise_for_status()
             with e.db() as db:
                 db.execute("UPDATE logins SET expires=0")
             self.assertEqual(c.get("/studio-api/home").status_code,401)
@@ -460,19 +467,9 @@ class StudioTests(unittest.TestCase):
             e.prepare(dict(cfg,sources=["file:///etc/hosts"]))
 
 
-# Exercise the same API and worker contract on both engines in CI.
-import os
-if os.getenv("ATHENA_TEST_DATABASE_URL"):
-    from tests.test_storage import isolated_postgres
-
-    class PostgresStudioTests(StudioTests):
-        def setUp(self):
-            self.enterContext(isolated_postgres(os.environ["ATHENA_TEST_DATABASE_URL"]))
-            e.init()
-
-        def test_concurrent_claim(self):
-            from concurrent.futures import ThreadPoolExecutor
-            self.create()
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                results=list(pool.map(lambda _: e.claim(),range(4)))
-            self.assertEqual(sum(result is not None for result in results),1)
+    def test_concurrent_claim(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.create()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results=list(pool.map(lambda _: e.claim(),range(4)))
+        self.assertEqual(sum(result is not None for result in results),1)

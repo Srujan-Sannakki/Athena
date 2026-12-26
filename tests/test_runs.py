@@ -1,15 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 import json
 from pathlib import Path
-import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from runs import claim, evaluate, publish
+from runs import claim, evaluate, publish, db
+from tests.test_storage import isolated_postgres
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,13 +19,13 @@ class SavedRunTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
-        self.database = self.directory / "athena.sqlite3"
+        self.enterContext(isolated_postgres())
         self.fixture = ROOT / "examples/sales.csv"
 
     def invoke(self, *args, code=0):
         # Each command starts a fresh Python process and reopens the database.
         result = subprocess.run(
-            [sys.executable, "runs.py", "--db", str(self.database), *map(str, args)],
+            [sys.executable, "runs.py", *map(str, args)],
             cwd=ROOT, capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, code, result.stderr)
@@ -94,20 +93,17 @@ class SavedRunTests(unittest.TestCase):
         self.invoke("approve", run_id, 1)
         ready = self.directory / "worker-ready"
         program = """
-import sqlite3
 import sys
 import time
 from pathlib import Path
 from runs import claim
 
-with sqlite3.connect(sys.argv[1]) as connection:
-    connection.row_factory = sqlite3.Row
-    assert claim(connection, sys.argv[2], 2) is not None
-    Path(sys.argv[3]).touch()
-    time.sleep(15)
+assert claim(sys.argv[1], 2) is not None
+Path(sys.argv[2]).touch()
+time.sleep(15)
 """
         with subprocess.Popen(
-            [sys.executable, "-c", program, str(self.database), run_id, str(ready)], cwd=ROOT,
+            [sys.executable, "-c", program, run_id, str(ready)], cwd=ROOT,
         ) as process:
             try:
                 deadline = time.monotonic() + 5
@@ -133,16 +129,12 @@ with sqlite3.connect(sys.argv[1]) as connection:
     def test_only_current_unexpired_claim_can_publish(self):
         run_id = json.loads(self.invoke("submit", self.fixture).stdout)["id"]
         self.invoke("approve", run_id, 1)
-        with closing(sqlite3.connect(self.database)) as first, closing(
-            sqlite3.connect(self.database),
-        ) as second:
-            first.row_factory = second.row_factory = sqlite3.Row
-            original = claim(first, run_id, 30)
-            self.assertIsNone(claim(second, run_id, 30))
-            with second:
-                second.execute("UPDATE leases SET expires_at = 0 WHERE run_id = ?", (run_id,))
-            self.assertFalse(publish(first, original, *evaluate(original)))
-            replacement = claim(second, run_id, 30)
-            self.assertFalse(publish(first, original, *evaluate(original)))
-            self.assertTrue(publish(second, replacement, *evaluate(replacement)))
-            self.assertFalse(publish(second, replacement, *evaluate(replacement)))
+        original = claim(run_id, 30)
+        self.assertIsNone(claim(run_id, 30))
+        with db() as connection:
+            connection.execute("UPDATE leases SET expires_at = 0 WHERE run_id = ?", (run_id,))
+        self.assertFalse(publish(original, *evaluate(original)))
+        replacement = claim(run_id, 30)
+        self.assertFalse(publish(original, *evaluate(original)))
+        self.assertTrue(publish(replacement, *evaluate(replacement)))
+        self.assertFalse(publish(replacement, *evaluate(replacement)))

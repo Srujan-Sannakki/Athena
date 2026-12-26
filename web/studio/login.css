@@ -60,6 +60,10 @@
 #gate .recovery-view ol{margin:0 0 18px;padding-left:22px;display:grid;gap:13px;font-size:15px;line-height:1.6}
 #gate .recovery-view code{color:var(--auth-text);font-size:13px;overflow-wrap:anywhere}
 #gate .recovery-view p{color:var(--auth-muted);line-height:1.6;font-size:14px;margin:0 0 24px}
+#gate #verificationView>p{color:var(--auth-muted);line-height:1.6;margin:14px 0 24px}
+#gate #verificationCode{font-variant-numeric:tabular-nums;letter-spacing:.32em;text-align:center}
+#gate #verificationSubmit{width:100%;margin-top:12px;height:52px;background:var(--auth-gold);color:#1A0F2E;border:0;border-radius:10px;font-weight:650}
+#gate #verificationMessage{color:var(--auth-muted);line-height:1.5;overflow-wrap:anywhere}
 #gate .temple-light{transition:filter .3s,opacity .3s}
 #gate.auth-leaving .temple-light{filter:brightness(1.35) saturate(1.16)}
 #gate.auth-leaving{animation:auth-leave .45s ease-in both}

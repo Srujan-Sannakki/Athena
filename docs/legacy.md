@@ -4,7 +4,7 @@ For the current app, see [Athena Studio](STUDIO.md). Run these commands from the
 
 ## FastAPI and PostgreSQL on macOS
 
-Run `bash start-mac.sh` from this folder with Python 3.11+, Homebrew and internet access. The script installs dependencies in .venv, installs PostgreSQL 17 through Homebrew when needed, creates a private socket-only database under .athena-pg, and starts FastAPI with a background worker. Open http://127.0.0.1:8000 and stop with Ctrl+C. The new database starts empty. Existing SQLite runs stay accessible through the original server below. Use one server at a time.
+Run `bash start-mac.sh` from this folder with Python 3.11+, Homebrew and internet access. The script installs dependencies in .venv, installs PostgreSQL 17 through Homebrew when needed, creates a private socket-only database under .athena-pg, and starts FastAPI with a background worker. Open http://127.0.0.1:8000 and stop with Ctrl+C. Existing SQLite runs are preserved by the migration described in [Studio storage](STUDIO.md#postgresql-storage). Use one server at a time.
 
 Set ATHENA_DATABASE_URL to a dedicated PostgreSQL connection string to use an existing server. To run the integration test, set ATHENA_TEST_DATABASE_URL to a separate disposable database and run `.venv/bin/python -m unittest discover -s tests -v`.
 
@@ -16,17 +16,17 @@ Run `bash start-mac.sh --gemini` and enter the key at the hidden prompt. You can
 
 Upload `examples/orders.csv`, ask “How much revenue did each city generate?”, and select the Gemini checkbox before creating the plan. Only the goal and header names are sent as user data. Check the proposed columns before approving. Calculations stay local. The sample button and unchecked requests use local planning. A quota error stops planning without switching providers or automatically retrying.
 
-## Original SQLite browser mode
+## Original CSV browser mode
 
 From this folder, start the local page and a separate worker with one command.
 
 ```sh
-python3 web_app.py
+.venv/bin/python web_app.py
 ```
 
 Open [Athena locally](http://127.0.0.1:8000). Choose **Use sample CSV** or upload your own file, review the plan, then choose **Approve plan**. To change how blank amounts are handled, choose a new rule and save the revision first. The page follows the run until it can show verified totals or a reason the result needs review.
 
-The page uses the same local database as the terminal commands. Press Ctrl+C in the terminal to stop both the page and its worker. Use `--port` if port 8000 is already in use. This single-user interface listens on loopback and uses Python, HTML, CSS, and JavaScript without additional packages.
+The page uses the same local database as the terminal commands. Press Ctrl+C in the terminal to stop both the page and its worker. Use `--port` if port 8000 is already in use. This single-user interface listens on loopback and uses Python, psycopg, HTML, CSS, and JavaScript. Set ATHENA_DATABASE_URL to the same PostgreSQL connection as Studio before running this server.
 
 ## Ask for totals using your own columns
 
@@ -60,44 +60,44 @@ The second command deliberately changes a total. Approve the demo to see Athena 
 
 ## Save and revisit a run
 
-Each command opens the same SQLite database, stored locally as `.athena.sqlite3`. Start by submitting the sample and copy the `id` from the response.
+Each command opens PostgreSQL using ATHENA_DATABASE_URL and stores saved CSV runs in the athena_legacy schema. Start by submitting the sample and copy the `id` from the response.
 
 ```sh
-python3 runs.py submit examples/sales.csv
+.venv/bin/python runs.py submit examples/sales.csv
 ```
 
 Replace `RUN_ID` with that ID in the commands below. The first edit changes the blank-amount rule to reject the file. Approving version 1 then fails because version 2 is current. The next edit restores the exclusion rule as version 3.
 
 ```sh
-python3 runs.py revise RUN_ID 1 --blanks reject
-python3 runs.py approve RUN_ID 1
-python3 runs.py revise RUN_ID 2 --blanks exclude
-python3 runs.py approve RUN_ID 3
-python3 runs.py execute RUN_ID
-python3 runs.py show RUN_ID
+.venv/bin/python runs.py revise RUN_ID 1 --blanks reject
+.venv/bin/python runs.py approve RUN_ID 1
+.venv/bin/python runs.py revise RUN_ID 2 --blanks exclude
+.venv/bin/python runs.py approve RUN_ID 3
+.venv/bin/python runs.py execute RUN_ID
+.venv/bin/python runs.py show RUN_ID
 ```
 
-`show` prints each plan version, the approval timestamp for the approved version, and the saved outcome. Athena stores a copy of the input at submission, so editing the original CSV later cannot change what the approved run reads. Use `--db PATH` before the command to select a different database.
+`show` prints each plan version, the approval timestamp for the approved version, and the saved outcome. Athena stores a copy of the input at submission, so editing the original CSV later cannot change what the approved run reads. Use ATHENA_DATABASE_URL to select the PostgreSQL database.
 
 ## Run an approved job in a separate terminal
 
 Submit and approve a new run in one terminal. In a second terminal opened in the same project folder, run:
 
 ```sh
-python3 runs.py worker
+.venv/bin/python runs.py worker
 ```
 
-The worker claims one available approved run, publishes its checked result, and exits. You can view the outcome and attempt count with `python3 runs.py show RUN_ID`.
+The worker claims one available approved run, publishes its checked result, and exits. You can view the outcome and attempt count with `.venv/bin/python runs.py show RUN_ID`.
 
 A claim lasts 30 seconds by default. If a worker exits before publishing, the run becomes `ready_to_retry` after the claim expires. Run another worker to retry. Athena accepts a result only while its worker still holds the current unexpired claim. A worker that lost its claim may have done the calculation, but it cannot save an outcome.
 
-The recovery test kills a separate process after it has claimed work, waits for expiry, and verifies that a replacement finishes the job. Add `--watch` to the worker command to keep it listening for more approved runs until you stop it. Claim renewal and PostgreSQL are future work.
+The recovery test kills a separate process after it has claimed work, waits for expiry, and verifies that a replacement finishes the job. Add `--watch` to the worker command to keep it listening for more approved runs until you stop it. Claims and approvals are stored in PostgreSQL.
 
 ## What to read first
 
 - `examples/sales.csv` contains the four sample rows.
 - `athena.py` reads and validates the CSV, displays the plan, waits for approval, calculates totals, and checks the result. The calculator uses integer cents. Verification uses decimal arithmetic and reads the same approved input bytes again.
-- `runs.py` saves the input snapshot, versions, approval, and outcome in SQLite. It also manages claims and only accepts the current worker's result.
+- `runs.py` saves the input snapshot, versions, approval, and outcome in PostgreSQL. It also manages claims and only accepts the current worker's result.
 - `tests/test_runs.py` tests the saved workflow using a new Python process for every command.
 - `tests/test_athena.py` covers approval, cancellation, verification failure, and input handling.
 

@@ -30,6 +30,19 @@ class Athena:
         file = Path(path)
         return self.post("extract",name=file.name,content=b64encode(file.read_bytes()).decode(),sheet=sheet)
 
+    def remember(self,title,text,private=False):
+        """Save a workspace note. Private notes are used only when every model is local."""
+        return self.post("memory_save",title=title,text=text,private=private)
+
+    def recall(self,query):
+        return self.post("memory_search",query=query)
+
+    def forget(self,memory):
+        return self.post("memory_forget",id=memory)
+
+    def performance(self):
+        return self.client.get("home").raise_for_status().json()["performance"]
+
     def create(self,goal,**options):
         return self.post("create",goal=goal,**options)
 

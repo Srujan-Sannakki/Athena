@@ -11,9 +11,10 @@ import secrets
 from time import time
 from zipfile import ZipFile, ZIP_DEFLATED
 from base64 import b64decode
-from fastapi import APIRouter, Request, Response, HTTPException
-from .storage import json_field, url
-from . import documents, engine as e, models, tools, access, workbook, accounts, orchestrator
+from fastapi import APIRouter, Request, Response, HTTPException, BackgroundTasks
+from .storage import json_field
+from .operations import ops
+from . import documents, engine as e, models, tools, access, workbook, accounts, orchestrator, memory, evaluation, ledger, policy, product, identity
 
 router = APIRouter(prefix="/studio-api")
 
@@ -29,20 +30,43 @@ def join(response:Response,data:dict):
 
 
 @router.post("/auth/{action}")
-def authenticate(request:Request,response:Response,action:str,data:dict):
+def authenticate(request:Request,response:Response,action:str,data:dict,background:BackgroundTasks):
     if action=="logout":
         accounts.logout(request,response)
         return {"ok":True}
-    if action not in ("register","login") or access.members():
+    if access.members():
         raise HTTPException(403,"Email login is unavailable in this workspace.")
-    return accounts.authenticate(request,response,action,data)
+    if action=="delete":
+        return accounts.delete_account(request,response,data)
+    if action in ("verify_request","reset_request"):
+        return identity.request_mail(request,action,data,background)
+    if action in ("verify","reset"):
+        accounts.throttle(request,"token-redemption:"+(request.client.host if request.client else "local"))
+        return identity.redeem(action,data,request)
+    if action=="google":
+        accounts.throttle(request,"google-start:"+(request.client.host if request.client else "local"))
+        return identity.google_start(response,request,data)
+    if action not in ("register","login"):
+        raise HTTPException(403,"Email login is unavailable in this workspace.")
+    return accounts.authenticate(request,response,action,data,background)
+
+
+@router.get("/google/callback")
+def google_callback(request:Request,background:BackgroundTasks,state:str="",code:str=""):
+    if access.members():
+        raise HTTPException(403,"Google login unavailable.")
+    return identity.google_callback(request,state,code,background)
+
+
+def identity_status(team,who=None):
+    return {} if team else identity.status(who)
 
 
 @router.get("/session")
 def session(request:Request):
     team = bool(access.members())
-    identity = None if team else accounts.current(request)
-    signed = bool(identity)
+    account = None if team else accounts.current(request)
+    signed = bool(account)
     if team:
         try:
             access.identify(request)
@@ -50,8 +74,11 @@ def session(request:Request):
         except HTTPException:
             pass
     if not signed:
-        return {"team":team,"signed":False,"previous":not team and accounts.has_previous(request)}
-    return {"database":"PostgreSQL" if url() else "SQLite","team":team,"signed":True,"email":identity[1] if identity else "",
+        return {"team":team,"signed":False,"previous":not team and accounts.has_previous(request),"identity":identity_status(team)}
+    info = identity_status(team,account[0] if account else None)
+    if info.get("verificationRequired"):
+        return {"team":False,"signed":True,"email":account[1],"identity":info}
+    return {"database":"PostgreSQL","team":team,"signed":True,"email":account[1] if account else "", "identity":info,
             "tools":{k:v for k,v in tools.TOOLS.items() if k in e.allowed()},"providers":models.available(),
             "models":models.MODELS,"rates":{p:models.reservation(p) for p in models.available()},"modelTools":sorted(tools.AI),"flows":tools.FLOWS,"localReady":models.local_ready()}
 
@@ -75,7 +102,9 @@ def snapshot(c,who,j):
         item["confidence"] = result.get("confidence","")
         item["files"] = list(result.get("files",{})) if row["state"]=="finished" else []
         row["tasks"].append(item)
-    row["estimate"] = e.preview(row["config"],row["plan"],used_calls=row["calls"],spent=row["spent"],completed=[t["idx"] for t in row["tasks"] if t["state"] in ("done","running")])
+    row["estimate"] = e.preview(row["config"],row["plan"],used_calls=row["calls"],spent=row["spent"],ask=policy.ask(policy.load(c,who)),
+                                completed=[t["idx"] for t in row["tasks"] if t["state"] in ("done","running")])
+    row["ledger"] = ledger.run(c,j)
     return row
 
 
@@ -92,13 +121,15 @@ def home(request:Request):
                 round(CAST(avg(t.finished-t.started) AS NUMERIC),2) seconds,round(avg(j.rating),1) rating
                 FROM tasks t JOIN jobs j ON t.job=j.id WHERE j.owner=? AND j.expires>? AND t.attempt>0 GROUP BY tool""",(who,time()))]
         schedules = [dict(x) for x in c.execute('SELECT name,due,"interval" FROM schedules WHERE owner=?',(who,))]
+        performance = evaluation.summary(c,who)
+        rules,usage = policy.load(c,who),ledger.month(c,who)
         stopped = bool(c.execute("SELECT 1 FROM switches WHERE owner=? AND stopped=1",(who,)).fetchone())
         trends = [dict(x) for x in c.execute(f"""SELECT {json_field("name")} name,
                 count(*) runs,count(*) FILTER (WHERE state='finished') finished,round(avg(spent)) cost,
                 round(avg(calls),1) calls,round(avg(rating),1) rating
                 FROM jobs WHERE owner=? AND expires>? AND state IN ('finished','blocked','cancelled')
                 GROUP BY name ORDER BY max(created) DESC""",(who,time()))]
-    return dict(runs=runs,trends=trends,stored=stored,scores=scores,schedules=schedules,role=access.identify(request)[1],stopped=stopped)
+    return dict(marketplace=product.catalog(),policy=rules,usage=usage,performance=performance,runs=runs,trends=trends,stored=stored,scores=scores,schedules=schedules,role=access.identify(request)[1],stopped=stopped)
 
 
 @router.get("/jobs/{j}")
@@ -158,21 +189,43 @@ async def hook(request:Request):
     if not secret.startswith("Bearer "):
         raise HTTPException(401,"Webhook token required.")
     digest = hashlib.sha256(secret[7:].encode()).hexdigest()
-    with e.db() as c:
-        row = c.execute("""SELECT h.owner,l.data FROM hooks h JOIN library l ON h.owner=l.owner
-                           AND h.template=l.name AND l.kind='template' WHERE digest=?""",(digest,)).fetchone()
-        if not row:
-            raise HTTPException(403,"Unknown trigger.")
+    event_id = request.headers.get("idempotency-key","")
+    if len(event_id)>128 or any(ord(ch)<33 or ord(ch)>126 for ch in event_id):
+        raise HTTPException(400,"Invalid Idempotency-Key.")
     body = bytearray()
     async for part in request.stream():
         body.extend(part)
         if len(body)>5242880:
             raise HTTPException(413,"File too large.")
+    def receive():
+        fingerprint = hashlib.sha256(body).hexdigest()
+        with e.db() as c:
+            row = c.execute("""SELECT h.owner,l.data FROM hooks h JOIN library l ON h.owner=l.owner
+                               AND h.template=l.name AND l.kind='template' WHERE digest=?""",(digest,)).fetchone()
+            if not row:
+                raise HTTPException(403,"Unknown trigger.")
+            if event_id:
+                prior = c.execute("SELECT * FROM hook_receipts WHERE hook=? AND event_id=?",(digest,event_id)).fetchone()
+                if prior:
+                    if prior["body_hash"]!=fingerprint:
+                        raise HTTPException(409,"Idempotency-Key already used for different content.")
+                    job = c.execute("SELECT state FROM jobs WHERE id=? AND owner=?",(prior["job"],row["owner"])).fetchone()
+                    return {"id":prior["job"],"state":job["state"] if job else "expired","duplicate":True}
+            if c.execute("SELECT 1 FROM switches WHERE owner=? AND stopped=1",(row["owner"],)).fetchone():
+                raise HTTPException(409,"Workspace stopped.")
+            spec = json.loads(row["data"])
+            for key in ("ticket","memories","memory"):
+                spec.pop(key,None)
+            spec.update(source=body.decode("utf-8-sig"),auto=False)
+            cfg,plan,source = e.prepare(spec)
+            policy.check_plan(policy.load(c,row["owner"]),plan)
+            j = e.create(c,row["owner"],cfg,plan,source)
+            if event_id:
+                c.execute("INSERT INTO hook_receipts(hook,event_id,body_hash,job,created,owner) VALUES(?,?,?,?,?,?)",
+                          (digest,event_id,fingerprint,j,time(),row["owner"]))
+            return {"id":j,"state":"pending","duplicate":False}
     try:
-        spec = json.loads(row["data"])
-        spec.update(source=body.decode("utf-8-sig"),auto=False)
-        result = await asyncio.to_thread(update,row["owner"],"create",spec)
-        return {"id":result["id"],"state":result["state"]}
+        return await asyncio.to_thread(receive)
     except (ValueError,csv.Error) as exc:
         raise HTTPException(422,str(exc))
 
@@ -225,6 +278,21 @@ def update(who,action,data):
                 raise ValueError("Workspace stopped. Admin must enable execution.")
     if action=="extract":
         return extract_document(data)
+    if action=="memory_search":
+        return memory.search(who,data.get("query"),20)
+    if action in ("memory_list","memory_save","memory_forget"):
+        with e.db(read=action=="memory_list") as c:
+            e.ensure_owner(c,who)
+            if action=="memory_list":
+                return memory.listing(c,who)
+            return (memory.save if action=="memory_save" else memory.forget)(c,who,data)
+    if action in ("plan","preview","create"):
+        memory.attach(who,data)
+        with e.db(read=True) as c:
+            rules = policy.load(c,who)
+        permitted = data.get("allowed",e.allowed())
+        if isinstance(permitted,list):
+            data["allowed"] = [t for t in permitted if t not in policy.blocked(rules)]
     if action=="plan":
         return orchestrator.begin(who,data)
     if action=="recover_plan":
@@ -243,20 +311,33 @@ def update(who,action,data):
         return orchestrator.commit(who,data,snapshot)
     if action=="preview" and data.get("from"):
         with e.db() as c:
-            data["source"] = e.get(c,who,data["from"])["source"]
+            saved = e.get(c,who,data["from"])
+            data["source"] = saved["source"]
+            data["memories"] = json.loads(saved["config"]).get("memories",[])
     if action in ("preview","create"):
         cfg,plan,text = e.prepare(data)
+        reasons = {}
+        if data.get("plan") is None:
+            with e.db(read=True) as c:
+                plan,reasons = evaluation.choose(c,who,cfg,plan)
+            plan = e.independent(cfg,plan,set(reasons))
+            tools.validate(plan,cfg,text)
+        policy.check_plan(rules,plan)
         if action=="preview":
-            estimate = e.preview(cfg,plan)
+            estimate = e.preview(cfg,plan,ask=policy.ask(rules))
             with e.db() as c:
                 history = {r["tool"]:float(r["seconds"]) for r in c.execute(f"""SELECT {json_field("tool")} AS tool,
                     round(CAST(avg(t.finished-t.started) AS NUMERIC),2) AS seconds FROM tasks t JOIN jobs j ON j.id=t.job
                     WHERE j.owner=? AND j.expires>? AND t.state='done' AND t.started IS NOT NULL
                     GROUP BY 1 HAVING count(*)>=3""",(who,time()))}
+                tokens = {r["tool"]:round(float(r["mean"])) for r in c.execute("""SELECT tool,avg(tokens) AS mean FROM evaluations
+                    WHERE owner=? AND tokens IS NOT NULL GROUP BY tool HAVING count(*)>=3""",(who,))}
             for node,item in zip(plan,estimate["tasks"]):
                 if node["tool"] in history:
                     item["seconds"]=str(history[node["tool"]])+" average"
-            return dict(config=cfg,plan=plan,estimate=estimate)
+                if node["tool"] in tokens:
+                    item["tokens"]=f"{tokens[node['tool']]:,} average"
+            return dict(config=cfg,plan=plan,estimate=estimate,selection=reasons)
         with e.db() as c:
             j = e.create(c,who,cfg,plan,text)
             if data.get("auto") is True:
@@ -265,6 +346,7 @@ def update(who,action,data):
                 e.control(c,who,j,"approve",{"version":1})
             return snapshot(c,who,j)
     with e.db() as c:
+        e.ensure_owner(c,who)
         if action=="enable":
             c.execute("DELETE FROM switches WHERE owner=?",(who,))
             return {}
@@ -279,6 +361,14 @@ def update(who,action,data):
                 c.execute("INSERT INTO comments VALUES(?,?,?,?,?)",(j,time(),data["_actor"],str(data["body"])[:2000],str(data.get("assignee",""))[:100]))
                 e.event(c,j,action)
             return snapshot(c,who,j)
+        if action=="marketplace_install":
+            return product.install(c,who,data.get("kit"))
+        if action=="notification_settings":
+            if type(data.get("enabled")) is not bool:
+                raise ValueError("Select whether to enable notifications.")
+            return {"enabled":product.notifications(c,who,data["enabled"])}
+        if action=="policy_save":
+            return policy.save(c,who,data)
         if action=="stop":
             c.execute("INSERT INTO switches VALUES(?,1) ON CONFLICT(owner) DO UPDATE SET stopped=1",(who,))
             for row in c.execute("SELECT id FROM jobs WHERE owner=? AND state IN ('running','ready','paused')",(who,)).fetchall():
@@ -286,6 +376,8 @@ def update(who,action,data):
             return {}
         if action=="trigger":
             template = data["name"]
+            if not data.get("revoke") and not c.execute("SELECT 1 FROM library WHERE owner=? AND kind='template' AND name=?",(who,template)).fetchone():
+                raise LookupError("Template unavailable.")
             secret = secrets.token_hex(32)
             c.execute("DELETE FROM hooks WHERE owner=? AND template=?",(who,template))
             if data.get("revoke"):
@@ -305,17 +397,42 @@ def update(who,action,data):
                     raise ValueError("Invalid saved item.")
                 if isinstance(value,dict):
                     value.pop("source",None)
+                    value.pop("memories",None)
                 c.execute("INSERT INTO library VALUES(?,?,?,?) ON CONFLICT(owner,kind,name) DO UPDATE SET data=excluded.data",(who,kind,name,json.dumps(value)))
             return {}
         j = e.control(c,who,data["id"],action,data)
         return snapshot(c,who,j) if j else {}
 
 
-async def worker():
+async def _worker_loop(name, work, idle):
+    failures = 0
     while True:
         try:
-            if await asyncio.to_thread(e.work):
+            did_work = await asyncio.to_thread(work)
+            ops.heartbeat(name)
+            failures = 0
+            if did_work:
+                await asyncio.sleep(0)
                 continue
-        except Exception:
-            logging.error("Studio worker interrupted. Check local database availability.")
-        await asyncio.sleep(.4)
+        except Exception as exc:
+            ops.heartbeat(name, error=True)
+            failures += 1
+            # Back off during database/provider outages to prevent log and CPU storms.
+            logging.warning("Studio worker failed: worker=%s type=%s failures=%d",
+                            name, type(exc).__name__, failures)
+            await asyncio.sleep(min(30, idle * 2 ** min(failures, 8)))
+            continue
+        await asyncio.sleep(idle)
+
+
+async def worker():
+    await _worker_loop("execution", e.work, .4)
+
+
+async def memory_worker():
+    """Index in its own loop so slow embeddings cannot stall run dispatch."""
+    await _worker_loop("memory", memory.index_pending, 2)
+
+
+async def notification_worker():
+    await _worker_loop("notification", product.deliver_one, 5)

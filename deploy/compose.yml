@@ -1,0 +1,110 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      POSTGRES_DB: athena
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a database administrator password}
+      ATHENA_DB_PASSWORD: ${ATHENA_DB_PASSWORD:?set a separate application database password}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-athena.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d athena"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [storage]
+  app:
+    build:
+      context: ..
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      ATHENA_PRODUCTION: "1"
+      ATHENA_METRICS_TOKEN: ${ATHENA_METRICS_TOKEN:-}
+      ATHENA_DAILY_MODEL_CALLS: ${ATHENA_DAILY_MODEL_CALLS:-200}
+      ATHENA_DAILY_RESERVED_PAISE: ${ATHENA_DAILY_RESERVED_PAISE:-0}
+      ATHENA_WORKSPACE_RUNS: ${ATHENA_WORKSPACE_RUNS:-100}
+      ATHENA_WORKSPACE_DAILY_PLANS: ${ATHENA_WORKSPACE_DAILY_PLANS:-30}
+      ATHENA_PUBLIC_ORIGIN: ${ATHENA_PUBLIC_ORIGIN:?set HTTPS origin}
+      ATHENA_GOOGLE_CLIENT_ID: ${ATHENA_GOOGLE_CLIENT_ID:-}
+      ATHENA_GOOGLE_CLIENT_SECRET: ${ATHENA_GOOGLE_CLIENT_SECRET:-}
+      ATHENA_SMTP_HOST: ${ATHENA_SMTP_HOST:-}
+      ATHENA_SMTP_PORT: ${ATHENA_SMTP_PORT:-587}
+      ATHENA_SMTP_MODE: ${ATHENA_SMTP_MODE:-starttls}
+      ATHENA_SMTP_FROM: ${ATHENA_SMTP_FROM:-}
+      ATHENA_SMTP_USER: ${ATHENA_SMTP_USER:-}
+      ATHENA_SMTP_PASSWORD: ${ATHENA_SMTP_PASSWORD:-}
+      ATHENA_OLLAMA_URL: ${ATHENA_OLLAMA_URL:-http://127.0.0.1:11434}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ATHENA_GEMINI_RESERVE_PAISE: ${ATHENA_GEMINI_RESERVE_PAISE:-}
+      ATHENA_GEMINI_FREE_TIER: ${ATHENA_GEMINI_FREE_TIER:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ATHENA_OPENAI_RESERVE_PAISE: ${ATHENA_OPENAI_RESERVE_PAISE:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ATHENA_CLAUDE_RESERVE_PAISE: ${ATHENA_CLAUDE_RESERVE_PAISE:-}
+      ATHENA_OPENAI_FREE_TIER: ${ATHENA_OPENAI_FREE_TIER:-}
+      ATHENA_CLAUDE_FREE_TIER: ${ATHENA_CLAUDE_FREE_TIER:-}
+      ATHENA_GEMINI_INPUT_PAISE_PER_MILLION: ${ATHENA_GEMINI_INPUT_PAISE_PER_MILLION:-}
+      ATHENA_GEMINI_OUTPUT_PAISE_PER_MILLION: ${ATHENA_GEMINI_OUTPUT_PAISE_PER_MILLION:-}
+      ATHENA_OPENAI_INPUT_PAISE_PER_MILLION: ${ATHENA_OPENAI_INPUT_PAISE_PER_MILLION:-}
+      ATHENA_OPENAI_OUTPUT_PAISE_PER_MILLION: ${ATHENA_OPENAI_OUTPUT_PAISE_PER_MILLION:-}
+      ATHENA_CLAUDE_INPUT_PAISE_PER_MILLION: ${ATHENA_CLAUDE_INPUT_PAISE_PER_MILLION:-}
+      ATHENA_CLAUDE_OUTPUT_PAISE_PER_MILLION: ${ATHENA_CLAUDE_OUTPUT_PAISE_PER_MILLION:-}
+      ATHENA_DATABASE_URL: postgresql://athena:${ATHENA_DB_PASSWORD}@db:5432/athena
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [edge, storage]
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      ATHENA_DOMAIN: ${ATHENA_DOMAIN:?set a public domain}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - proxy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.55.2
+    depends_on:
+      app:
+        condition: service_healthy
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.55.0/24
+  storage:
+    internal: true
+volumes:
+  database:
+  tls:
+  proxy_config:

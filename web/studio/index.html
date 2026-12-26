@@ -2,10 +2,136 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><script defer src="interface.js"></script><script defer src="login.js"></script><script defer src="command.js"></script><script defer src="studio.js"></script>
+<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><link rel="stylesheet" href="welcome.css"><script defer src="interface.js"></script><script defer src="login.js"></script><script defer src="welcome.js"></script><script defer src="command.js"></script><script defer src="studio.js"></script>
 </head>
 <body>
+<section id="welcome" class="welcome" aria-labelledby="welcomeTitle" hidden>
+  <header class="welcome-header">
+    <a class="welcome-brand" href="#" aria-label="Athena Studio home"><svg width="36" height="38" viewBox="0 0 40 42" aria-hidden="true"><path fill="#a987d2" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/><path fill="#e0c9f4" d="M20 1 0 38 10 34 24 9Z"/><path fill="#F6F1FF" d="m19 23 6 11-10-4Z"/></svg><span>Athena <span>Studio</span></span></a>
+    <nav aria-label="Welcome navigation">
+      <a class="welcome-nav-detail" href="#welcome-process">How it works</a>
+      <a class="welcome-nav-detail" href="#welcome-features">Features</a>
+      <a class="welcome-nav-detail" href="#welcome-developers">Developers</a>
+      <a class="welcome-header-signin" href="#sign-in" data-welcome-auth="sign-in">Sign in <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <div id="welcomeHero" class="welcome-hero">
+    <div class="welcome-landscape" aria-hidden="true"></div>
+    <canvas id="welcomeSky" class="welcome-sky" aria-hidden="true"></canvas>
+    <div class="welcome-orbit" aria-hidden="true"><i></i><i></i><i></i></div>
+    <button id="welcomeMotion" class="welcome-motion-toggle" type="button" aria-pressed="false" hidden><span aria-hidden="true">Ⅱ</span> <span>Pause motion</span></button>
+  <main class="welcome-main">
+    <div class="welcome-owl-position" aria-hidden="true"></div>
+    <div class="welcome-pill"><span aria-hidden="true"></span> ATHENA STUDIO / YOUR AI TEAM</div>
+    <h1 id="welcomeTitle" tabindex="-1" aria-label="One idea. A whole team to finish it."><span class="welcome-line">One idea.<span class="welcome-dots" aria-hidden="true">One idea.</span></span><span class="welcome-line welcome-line-muted">A whole team<span class="welcome-dots" aria-hidden="true">A whole team</span></span><span class="welcome-line welcome-line-gradient">to finish it.<span class="welcome-dots" aria-hidden="true">to finish it.</span></span></h1>
+    <p class="welcome-description">Describe what you need. Athena plans the work, shows you the plan, and runs it only after you approve.</p>
+    <div class="welcome-actions">
+      <a id="welcomeCreate" class="welcome-cta" href="#create-account" data-welcome-auth="create-account">Create your account <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <a class="welcome-secondary" href="#welcome-demo">See it in action <span aria-hidden="true">↘</span></a>
+    </div>
+  </main>
+  <div class="welcome-hero-note">Human approval <span aria-hidden="true">·</span> Coordinated execution <span aria-hidden="true">·</span> Reviewable results</div>
+  <a class="welcome-cue" href="#welcome-process" aria-label="Explore how Athena works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  </div>
+  <section id="welcome-process" class="welcome-section welcome-process" aria-labelledby="welcomeProcessTitle">
+    <div class="welcome-section-head" data-welcome-reveal>
+      <p class="welcome-kicker">The workflow</p>
+      <h2 id="welcomeProcessTitle">You stay <em>in charge.</em></h2>
+      <p>From a single objective to a coordinated team. Every run starts with your approval.</p>
+    </div>
+    <div class="welcome-process-grid" data-welcome-reveal>
+      <div class="welcome-card welcome-step">
+        <div class="welcome-step-art plan-art" aria-hidden="true"><div class="plan-top"><i></i><i></i><i></i></div><div class="plan-line"></div><div class="plan-branches"><span></span><span></span><span></span></div></div>
+        <h3>Plan</h3><p>Describe your objective. Athena proposes a team and a task graph using the available tools.</p>
+      </div>
+      <div class="welcome-card welcome-step">
+        <div class="welcome-step-art approve-art" aria-hidden="true"><div class="approval-circle"><svg viewBox="0 0 64 64" fill="none"><path d="m18 32 10 10 20-21" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+        <h3>Approve</h3><p>Inspect the proposed work, dependencies and limits. Nothing runs until you approve the plan.</p>
+      </div>
+      <div class="welcome-card welcome-step">
+        <div class="welcome-step-art deliver-art" aria-hidden="true"><div class="delivery-paper"><span></span><i></i><i></i><i></i></div><div class="delivery-check">✓</div></div>
+        <h3>Deliver</h3><p>Follow the run, review the results, and download the files produced by the team.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="welcome-demo" class="welcome-section welcome-demo-section" aria-labelledby="welcomeDemoTitle">
+    <div class="welcome-section-head" data-welcome-reveal>
+      <p class="welcome-kicker">Interactive walkthrough</p>
+      <h2 id="welcomeDemoTitle">Watch the team <em>work.</em></h2>
+      <p>Explore a sample plan, approve it, and see how tasks hand off their results. No live run is started.</p>
+    </div>
+    <div class="welcome-demo" data-welcome-reveal>
+      <div class="demo-toolbar"><div class="demo-window-label"><span class="demo-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>Athena Studio <span class="demo-sample">Sample data</span></div><span class="demo-connection"><i aria-hidden="true"></i> Interactive preview</span></div>
+      <div class="demo-layout">
+        <div class="demo-sidebar">
+          <p class="demo-label">Choose an objective</p>
+          <div class="demo-options" role="group" aria-label="Sample objectives">
+            <button type="button" data-demo="research" aria-pressed="true"><span aria-hidden="true">◎</span> Research brief</button>
+            <button type="button" data-demo="repository" aria-pressed="false"><span aria-hidden="true">⌘</span> Repository review</button>
+            <button type="button" data-demo="report" aria-pressed="false"><span aria-hidden="true">▤</span> Sales report</button>
+          </div>
+          <div class="demo-side-note"><span aria-hidden="true">◈</span><p>Plan first. Execute only after approval.</p></div>
+        </div>
+        <div class="demo-main">
+          <div class="demo-objective"><div><span class="demo-label">Objective</span><h3 id="demoGoal">Prepare a research brief on renewable energy</h3></div><span id="demoStatus" class="demo-status" role="status">Awaiting approval</span></div>
+          <div class="demo-graph" id="demoGraph">
+            <div class="demo-node" data-stage="0"><span class="demo-node-icon" aria-hidden="true">◎</span><div><strong>Researcher</strong><small>Collect sources</small></div><span class="demo-node-state">Queued</span></div>
+            <span class="demo-connector" aria-hidden="true"></span>
+            <div class="demo-node" data-stage="1"><span class="demo-node-icon" aria-hidden="true">✎</span><div><strong>Writer</strong><small>Draft findings</small></div><span class="demo-node-state">Queued</span></div>
+            <span class="demo-connector" aria-hidden="true"></span>
+            <div class="demo-node" data-stage="2"><span class="demo-node-icon" aria-hidden="true">◇</span><div><strong>Integrator</strong><small>Assemble brief</small></div><span class="demo-node-state">Queued</span></div>
+          </div>
+          <div class="demo-delivery"><span aria-hidden="true">▤</span><div><strong id="demoFile">Research brief.md</strong><small id="demoFileNote">Output appears after the sample finishes.</small></div><span id="demoFileState">Pending</span></div>
+          <div class="demo-bottom"><p id="demoMessage">Review the sample plan to begin.</p><button id="demoRun" type="button" class="welcome-cta">Approve sample plan <span aria-hidden="true">→</span></button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="welcome-features" class="welcome-section welcome-features" aria-labelledby="welcomeFeaturesTitle">
+    <div class="welcome-section-head" data-welcome-reveal><p class="welcome-kicker">Capabilities</p><h2 id="welcomeFeaturesTitle">Built for <em>real work.</em></h2><p>Choose the objective. Let a coordinated team work with the tools available in your Studio.</p></div>
+    <div class="welcome-feature-grid" data-welcome-reveal>
+      <div class="welcome-card feature-card feature-wide"><div class="feature-icon" aria-hidden="true">◎</div><h3>Research the web</h3><p>Gather information from web sources, inspect findings, and review the references.</p><div class="feature-visual research-visual" aria-hidden="true"><div><span>Source</span><i></i><i></i></div><div><span>Findings</span><i></i><i></i><i></i></div><div><span>References</span><i></i><i></i></div></div></div>
+      <div class="welcome-card feature-card"><div class="feature-icon" aria-hidden="true">⌘</div><h3>GitHub analysis</h3><p>Inspect a repository at a pinned commit. Review its structure, dependencies and code.</p><div class="feature-visual repo-visual" aria-hidden="true"><span>repository/</span><span>├── src/</span><span>├── tests/</span><span>└── README.md</span></div></div>
+      <div class="welcome-card feature-card"><div class="feature-icon" aria-hidden="true">▤</div><h3>Work with documents</h3><p>Attach PDFs, Excel workbooks and Word documents. Review extracted text and generate supported deliverables.</p><div class="feature-visual file-visual" aria-hidden="true"><span>PDF</span><span>XLSX</span><span>DOCX</span></div></div>
+      <div class="welcome-card feature-card feature-wide"><div class="feature-icon" aria-hidden="true">⌘</div><h3>Python and tests</h3><p>Run generated Python tests in an isolated Docker sandbox when enabled and inspect the execution result.</p><div class="feature-visual code-visual" aria-hidden="true"><span><i></i> Test runner</span><code>def test_total():<br>    assert total([2, 3]) == 5</code><span class="code-result">✓ Sample test passed</span></div></div>
+      <div class="welcome-card feature-card compact-feature"><div class="feature-icon" aria-hidden="true">◈</div><h3>Semantic memory</h3><p>Reuse relevant workspace memories with pgvector when semantic retrieval is configured.</p></div>
+      <div class="welcome-card feature-card compact-feature"><div class="feature-icon" aria-hidden="true">↻</div><h3>Durable execution</h3><p>PostgreSQL-backed runs retain task state and support recovery through worker leases.</p></div>
+      <div class="welcome-card feature-card compact-feature"><div class="feature-icon" aria-hidden="true">◇</div><h3>Budgets and limits</h3><p>Set execution limits and review planned usage before approving a run.</p></div>
+    </div>
+  </section>
+  <section id="welcome-privacy" class="welcome-section welcome-privacy" aria-labelledby="welcomePrivacyTitle">
+    <div class="privacy-art" aria-hidden="true"><div class="privacy-orbit"></div><div class="privacy-orbit"></div><svg viewBox="0 0 120 140" fill="none"><path d="M60 9 110 30v44c0 24-20 44-50 58C30 118 10 98 10 74V30L60 9Z" stroke="#bda3e5" stroke-width="1"/><path d="M60 22 97 38v36c0 19-15 34-37 45-22-11-37-26-37-45V38l37-16Z" fill="#bda3e512" stroke="#bda3e55c"/><path d="m45 72 10 10 21-24" stroke="#F2C879" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="privacy-content" data-welcome-reveal><p class="welcome-kicker">Control by design</p><h2 id="welcomePrivacyTitle">Your work.<br><em>Your decisions.</em></h2><p>Athena supports local models, masking of selected sensitive values, and explicit plan approvals. Provider settings determine what is sent to external models; consult the project documentation for details.</p><ul><li>Review plans before execution</li><li>Use local models when configured</li><li>Inspect results and sources</li></ul></div>
+  </section>
+  <section id="welcome-developers" class="welcome-section welcome-developers" aria-labelledby="welcomeDevTitle">
+    <div class="welcome-section-head" data-welcome-reveal><p class="welcome-kicker">For developers</p><h2 id="welcomeDevTitle">Build on <em>Athena.</em></h2><p>Explore the open-source repository and learn how Studio is put together.</p></div>
+    <div class="welcome-resource-grid" data-welcome-reveal>
+      <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena"><span class="feature-icon" aria-hidden="true">⌘</span><h3>Source code</h3><p>Explore the project, implementation and contribution history.</p><span>GitHub <span aria-hidden="true">↗</span></span></a>
+      <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md"><span class="feature-icon" aria-hidden="true">▤</span><h3>Studio guide</h3><p>Configure model providers, tools and your local workspace.</p><span>Read documentation <span aria-hidden="true">↗</span></span></a>
+      <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/DEPLOYMENT.md"><span class="feature-icon" aria-hidden="true">◇</span><h3>Deployment</h3><p>Review the PostgreSQL, environment and deployment configuration.</p><span>Deployment guide <span aria-hidden="true">↗</span></span></a>
+    </div>
+    <div class="welcome-quickstart" data-welcome-reveal>
+      <div class="welcome-card quickstart-card"><h3>Run Studio locally</h3><p>From a configured Athena repository on macOS, launch Studio in offline mode.</p><div class="quickstart-code"><div class="quickstart-code-head"><span>Terminal</span><button class="quickstart-copy" type="button" data-copy="welcomeLocalCommand">Copy</button></div><pre id="welcomeLocalCommand">bash start-studio.sh --offline</pre></div></div>
+      <div class="welcome-card quickstart-card"><h3>Python SDK</h3><p>With Studio running, create a pending objective from the repository root. The plan still needs your approval.</p><div class="quickstart-code"><div class="quickstart-code-head"><span>Python</span><button class="quickstart-copy" type="button" data-copy="welcomeSdkCommand">Copy</button></div><pre id="welcomeSdkCommand">from studio.sdk import Athena
+from getpass import getpass
+
+client = Athena(email=input("Email: "),
+                password=getpass())
+try:
+    run = client.create("List actions", flow="notes",
+                        source="TODO: Prepare slides")
+    print(run["plan"])
+finally:
+    client.close()</pre></div></div>
+    </div>
+  </section>
+  <section class="welcome-closing" aria-labelledby="welcomeClosingTitle"><div class="closing-light" aria-hidden="true"><i></i><i></i><i></i></div><div data-welcome-reveal><h2 id="welcomeClosingTitle">What will you<br><em>finish first?</em></h2><a class="welcome-cta" href="#create-account" data-welcome-auth="create-account">Create your account <span aria-hidden="true">→</span></a></div></section>
+  <footer class="welcome-footer"><span>Athena Studio</span><a href="https://github.com/Srujan-Sannakki/Athena">GitHub <span aria-hidden="true">↗</span></a><a href="#welcome-process">How it works</a><a href="#sign-in" data-welcome-auth="sign-in">Sign in</a></footer>
+</section>
 <div id="gate" hidden>
+<button id="welcomeBack" type="button" hidden>← Back to welcome</button>
 <div class="login-art"><svg class="dawn-scene" viewBox="0 0 900 850" preserveAspectRatio="xMinYMid meet" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
 <defs>
  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#120A24" stop-opacity="0"/><stop offset=".63" stop-color="#2B1650" stop-opacity=".72"/><stop offset=".83" stop-color="#593266" stop-opacity=".6"/><stop offset="1" stop-color="#120A24" stop-opacity="0"/></linearGradient>
@@ -65,20 +191,35 @@
 <p id="loginNote"></p>
 <label class="login-email">Email address<input id="loginEmail" name="email" autocomplete="username" type="email" placeholder="you@example.com" maxlength="254" required></label>
 <div class="password-heading"><label for="loginPassword" id="passwordLabel">Password</label><button id="recover" type="button" class="auth-link">Forgot password?</button></div>
-<div class="password-field"><input id="loginPassword" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="256" required><button id="togglePassword" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div>
-<p id="passwordRules" hidden>Use 12 to 256 characters.</p>
+<div class="password-field"><input id="loginPassword" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="256" required><button id="togglePassword" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div>
+<p id="passwordRules" hidden>Use 6 to 256 characters.</p>
 <label class="tick" id="importRow" hidden><input type="checkbox" id="importRuns" checked>Bring this browser’s previous Studio runs and saved items into my new account</label>
 <p id="authError" role="alert" hidden></p>
 <button class="primary" type="submit" id="authSubmit">Sign in</button>
+<button type="button" id="googleSignIn" hidden>Continue with Google</button>
 <div class="auth-alternate"><span id="authPrompt">New to Athena?</span> <button id="authSwitch" type="button" class="auth-link">Create account</button></div>
 </form>
+<section id="verificationView" aria-labelledby="verificationTitle" hidden>
+<h1 id="verificationTitle">Verify your email</h1>
+<p>Enter the six-digit code sent to <strong id="verificationEmail"></strong>. Check your spam folder if you cannot find it.</p>
+<form id="verificationForm">
+<label>Verification code<input id="verificationCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required></label>
+<p id="verificationMessage" role="status"></p>
+<button type="submit" class="primary" id="verificationSubmit">Verify email</button>
+</form>
+<button type="button" id="verificationResend">Resend code</button>
+<button type="button" class="auth-link" id="verificationLogout">Sign out</button>
+<button type="button" class="auth-link" id="verificationDeleteAccount">Delete account</button>
+</section>
 <section class="recovery-view" id="recoveryView" aria-labelledby="recoveryTitle" hidden>
 <h1 id="recoveryTitle" tabindex="-1">Recover access</h1>
-<p class="recovery-intro">Reset your password on the computer running Athena Studio.</p>
+<form id="emailRecovery" hidden><label>Email address<input id="recoveryEmail" type="email" autocomplete="email" required maxlength="254"></label><button type="submit" class="primary">Send recovery link</button><p id="recoveryMessage" role="status"></p></form>
+<div id="localRecovery"><p class="recovery-intro">Reset your password on the computer running Athena Studio.</p>
 <ol><li>Open a terminal in the Athena project directory.</li><li>Follow the password recovery steps in <code>docs/STUDIO.md</code>, using the same database settings as the running server.</li><li>Return here and sign in with your new password.</li></ol>
-<p>Resetting your password ends your existing sessions. Studio doesn’t send recovery emails.</p>
+<p>Resetting your password ends your existing sessions. If email recovery is unavailable, use the local administrator recovery process.</p></div>
 <button type="button" class="primary" id="recoveryBack">Back to sign in</button>
 </section>
+<section id="redeemView" hidden><h1 id="redeemTitle">Confirm your email</h1><form id="redeemForm"><div id="resetFields" hidden><label>New password<input id="resetPassword" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label><label>Confirm password<input id="resetConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="256"></label></div><p id="redeemMessage" role="status"></p><button type="submit" class="primary" id="redeemSubmit">Confirm</button></form><button type="button" id="redeemBack">Return to Studio</button></section>
 </div></div>
 <div id="workspace" hidden>
 <button id="scrim" aria-label="Close navigation" hidden></button>
@@ -87,7 +228,7 @@
   <nav aria-label="Workspace navigation"><button id="command" data-icon="dashboard">Command center</button><button id="new" data-icon="plus">New objective</button><button id="inbox" data-icon="inbox">Review queue <span id="waiting">0</span></button><button id="directory" data-icon="network">Agent directory</button><button id="library" data-icon="library">Library</button><button id="join" hidden data-icon="users">Join workspace</button></nav>
   <div class="recent"><h2>Recent runs</h2><div id="runs"></div></div>
   <footer><button id="notify" data-icon="bell">Enable notifications</button><button class="danger" id="stop">Stop all</button>
-  <button id="logout" data-icon="exit">Sign out</button><div class="profile"><b>A</b><div><span id="accountName">My workspace</span><small id="role"></small></div></div></footer>
+  <button id="logout" data-icon="exit">Sign out</button><button type="button" id="profileSettings" class="profile" aria-label="Profile settings" title="Profile settings"><b aria-hidden="true">A</b><span class="profile-copy"><span id="accountName">My workspace</span><small id="role"></small></span><span class="profile-gear" data-icon="settings" aria-hidden="true"></span></button></footer>
 </aside>
 <main>
 <header><button id="menu" aria-label="Open navigation" data-icon="menu"></button><span data-icon="panels" class="crumb">Workspace</span><span class="slash">/</span><strong id="pageTitle">Command center</strong><span class="online">Local workspace</span><button id="theme" aria-label="Switch to light theme" title="Switch theme" data-icon="sun"></button><button id="help" aria-label="Studio guide" data-icon="help"></button></header>
@@ -146,12 +287,15 @@
 <div class="section-heading"><h2>Run settings</h2><button id="sample" data-icon="play">Try a guided example</button></div>
 <div class="card settings">
 <div class="grid triple">
-<label>Starting point<select id="flow"><option value="auto">AI-selected team</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option><option value="repository">GitHub repository analysis</option><option value="document">Document questions · local model</option></select></label>
+<label>Starting point<select id="flow"><option value="auto">AI-selected team</option><option value="manual">Manual team</option><option value="data">Sales report</option><option value="notes">Meeting actions</option><option value="python">Python + tests</option><option value="writing">Write a document</option><option value="research">Web research</option><option value="repository">GitHub repository analysis</option><option value="document">Document questions · local model</option><option value="compare">Compare models on one task</option></select></label>
 <label>Deliverable name<input id="name" value="deliverable" maxlength="64"></label>
 
 <label>Plan depth<select id="depth"><option value="fast">Fast</option><option value="full">Thorough</option></select></label>
 </div>
 <div class="grid" id="columns" hidden><label>Group by<select id="group"></select></label><label>Amount column<select id="amount"></select></label><label>Unit or currency<input id="unit" placeholder="Confirm the unit" maxlength="40"></label></div>
+<div class="memory-options"><label class="tick"><input type="checkbox" id="useMemory">Use relevant workspace memory</label>
+<label class="tick"><input type="checkbox" id="keepMemory">Remember the result for future runs</label><small>Optional: remembered content may be used by cloud models unless marked private.</small>
+<label class="tick"><input type="checkbox" id="verify">Have an independent reviewer check the final draft · one more model call</label></div>
 <details id="sourceOptions"><summary><span data-icon="library">Research sources</span></summary>
 <label>Public HTTPS links or historical prices · one per line<textarea id="sourceLines" rows="3" placeholder="https://github.com/owner/repo&#10;SYMBOL YYYY-MM-DD YYYY-MM-DD"></textarea></label>
 <label class="tick"><input id="evidenceOnly" type="checkbox">Collect evidence only, without a model call</label>
@@ -161,12 +305,12 @@
 <div class="grid"><label>Provider<select id="provider"></select></label><label>Call limit<input type="number" id="calls" min="0" max="64" value="4"></label>
 <label>Reserved budget · ₹<input id="money" type="number" min="0" step=".01" value="0"></label>
 <label>Time limit · seconds<input id="seconds" type="number" value="300" min="1" max="7200"></label><label>Agent limit<input id="agents" type="number" min="1" max="32" value="8"></label></div>
-<label class="tick"><input type="checkbox" id="multiProvider">Allow Athena to select any configured model provider for individual agents.</label><label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
+<label class="tick"><input type="checkbox" id="multiProvider">Allow Athena to select any configured model provider for individual agents.</label><label class="tick"><input type="checkbox" id="bestModel">Prefer the allowed model with the best measured results for each task type.</label><label class="tick"><input type="checkbox" id="economy"> Route writing and test generation to local Ollama. Use selected provider for other AI tasks.</label><label class="tick"><input type="checkbox" id="replan">If a run is blocked by a failed result, prepare a new plan for my approval · uses planning calls</label><label>Automatic corrections · how often a rejected result goes back to its author, within the call limit<select id="corrections"><option value="0">Off</option><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select></label><label>Evaluation checks · one expected output fragment per line<textarea id="checks" rows="2"></textarea></label><p id="providerInfo"></p><div id="tools" class="row"></div></details>
 </div>
 <div class="alternatives"><span>Or start with</span><button id="manual" data-icon="users">Build team</button><button id="planner" data-icon="magic">Ask AI to plan</button><button id="resumePlanning">Resume planning</button></div>
 <div class="section-heading"><h2>Quick start</h2><button id="seeAll" data-icon="arrow">View library</button></div>
 <div id="quick"></div>
-<p class="retention">Runs expire after 30 days. Download any files you want to keep.</p>
+<p class="retention">Runs expire after 30 days. Download any files you want to keep. Remembered results are kept separately in the Library until they expire or you forget them.</p>
 </section>
 <section id="editor" hidden>
 <h2 id="editorTitle">Edit the plan</h2>
@@ -180,6 +324,7 @@
 <div class="eyebrow" id="version"></div><h1 id="title"></h1>
 <div id="status" role="status"></div>
 <div id="controls" class="row"></div>
+<div id="recalled" hidden class="card"></div>
 <div id="resolution" hidden class="card"></div>
 <div id="delivery"></div>
 <div id="overview"></div>
@@ -197,15 +342,64 @@
 </section>
 <section id="saved" hidden>
 <h1>Workspace library</h1>
+<h2>Marketplace</h2><p>Install vetted teams and standalone tools. Every run still requires approval.</p><div id="marketplace" class="row"></div>
 <h2>Starter teams</h2><div id="gallery" class="row"></div>
 <h2>Saved templates and preferences</h2>
 <div id="shelf"></div>
 <label>Preference name<input id="prefName" maxlength="80"></label>
 <label>Preference<textarea id="pref" rows="3" placeholder="Applied only when you choose to add it to an objective."></textarea></label>
 <button id="store">Save preference</button>
+<h2>Workspace memory</h2>
+<p id="memoryStatus"></p>
+<div class="row"><label class="sr" for="memoryQuery">Search memory</label><input id="memoryQuery" type="search" maxlength="500" placeholder="Search by meaning or keyword…"><button id="memorySearch">Search</button><button id="memoryAll">Show all</button></div>
+<div id="memoryList"></div>
+<details><summary>Add a note</summary>
+<label>Title<input id="memoryTitle" maxlength="120"></label>
+<label>What should your agents know?<textarea id="memoryText" rows="3" maxlength="2000" placeholder="Reports use British English and amounts in lakh."></textarea></label>
+<label class="tick"><input type="checkbox" id="memoryPrivate">Private: use only in runs where every model is local</label>
+<button id="memorySave">Save note</button></details>
+<h2>Model performance</h2><div id="performance"></div>
+<h2>Usage this month</h2><div id="usage"></div>
+<div id="rules" hidden><h2>Workspace rules</h2>
+<p>Applied when a plan is made, when it is approved and before each task starts. Ask adds an approval tick to every use of a tool.</p>
+<div id="ruleTools"></div>
+<div class="grid"><label>Read only these websites · one domain per line, empty for any<textarea id="ruleAllow" rows="3" placeholder="who.int"></textarea></label>
+<label>Never read these websites<textarea id="ruleDeny" rows="3" placeholder="example.com"></textarea></label>
+<label>Monthly spending limit · ₹<input id="ruleMoney" type="number" min="0" step=".01" placeholder="No limit"></label>
+<label>Monthly token limit<input id="ruleTokens" type="number" min="0" step="1" placeholder="No limit"></label></div>
+<button id="ruleSave">Save rules</button></div>
 <h2>History by deliverable name</h2><div id="trends"></div><h2>Tool scorecards</h2><div id="scores"></div>
+</section>
+<section id="profilePage" aria-labelledby="profilePageTitle" hidden>
+<div class="page-intro"><div><h1 id="profilePageTitle" tabindex="-1">Profile settings</h1><p>Manage your account, sign-in methods and preferences.</p></div></div>
+<div class="card profile-overview"><span id="profileAvatar" class="profile-avatar" aria-hidden="true">A</span><div class="profile-overview-copy"><h2 id="profileEmail">My workspace</h2><p id="profileRole">Personal account</p></div><span id="profileStatus" class="profile-status" hidden></span></div>
+<div id="profileManaged" class="card" hidden><h2>Managed workspace</h2><p>Your workspace membership is managed by your administrator.</p></div>
+<div id="profilePersonal">
+<div class="card profile-panel"><h2>Account &amp; security</h2>
+<div class="profile-setting-row"><div><h3>Email verification</h3><p id="profileEmailState"></p></div><button id="profileEmailVerify" type="button" hidden>Verify email</button></div>
+<div class="profile-setting-row"><div><h3>Google sign-in</h3><p id="profileGoogleState"></p></div><button id="profileGoogleLink" type="button" hidden>Link Google account</button></div>
+</div>
+<div class="card profile-panel"><h2>Notifications</h2>
+<div class="profile-setting-row"><div><h3>Email notifications</h3><p id="profileNotificationState">Receive an email when a run finishes or needs attention.</p></div><button id="profileNotificationToggle" type="button" role="switch" aria-label="Email notifications" aria-checked="false"><span class="profile-switch-track" aria-hidden="true"><span></span></span><span id="profileNotificationLabel">Off</span></button></div>
+</div>
+<div class="card profile-panel profile-danger"><h2>Danger zone</h2>
+<div class="profile-setting-row"><div><h3>Delete account</h3><p>Permanently remove your Athena account and its workspace data. This cannot be undone.</p></div><button id="profileDelete" type="button" class="danger">Delete account</button></div>
+</div>
+</div>
 </section>
 </article>
 </main>
 <dialog id="inspect"><button id="print">Print or save PDF</button><button id="dismiss">Close</button><h2 id="inspectTitle"></h2><pre id="contents"></pre></dialog>
-</div></body></html>
+</div><dialog id="googleLinkDialog"><form id="googleLinkForm"><h2>Link your Google account</h2><p>Confirm your current password. Use a Google account with the same email address.</p><label>Current password<input id="googleLinkPassword" type="password" autocomplete="current-password" required></label><div class="row"><button type="submit" class="primary">Continue</button><button type="button" id="googleLinkCancel">Cancel</button></div></form></dialog>
+<dialog id="verifyEmailDialog"><form id="verifyEmailForm"><h2>Verify your email</h2><p>Send a code to your account email, then enter it below.</p><label>Verification code<input id="verifyEmailCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label><p id="verifyEmailMessage" role="status"></p><div class="row"><button type="submit" class="primary" id="verifyEmailSubmit">Verify email</button><button type="button" id="verifyEmailSend">Send code</button><button type="button" id="verifyEmailCancel">Cancel</button></div></form></dialog>
+<dialog id="deleteAccountDialog" aria-labelledby="deleteAccountTitle">
+<form id="deleteAccountForm">
+<h2 id="deleteAccountTitle">Delete your account permanently?</h2>
+<p>Your Athena account, runs, results, memories, templates and settings will be deleted. All sessions and webhooks will be revoked. This cannot be undone.</p>
+<p class="small">Previously downloaded files and backups are not erased. Work already in progress outside Athena may finish, but its results will not be saved to this account.</p>
+<label>Type DELETE to confirm<input id="deleteAccountConfirmation" type="text" autocomplete="off" pattern="DELETE" required></label>
+<label>Current password<input id="deleteAccountPassword" type="password" autocomplete="current-password" minlength="6" maxlength="256" required></label>
+<p id="deleteAccountMessage" role="alert"></p>
+<div class="row"><button type="submit" class="danger" id="deleteAccountSubmit">Delete account</button><button type="button" class="danger" id="deleteAccountGoogle" hidden>Confirm with Google</button><button type="button" id="deleteAccountCancel">Cancel</button></div>
+</form></dialog>
+</body></html>

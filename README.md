@@ -45,7 +45,7 @@ Athena is a local AI orchestration workspace for people who want to coordinate a
 - **Recover safely.** Inspect failures, propose a revised plan and reuse compatible completed checkpoints after a new approval.
 - **Check the result.** Preserve task records, source references and deterministic verification where the tool supports it. Unverified AI interpretations remain reviewable drafts.
 
-Athena is in active development. Its Phase 1 orchestration layer is implemented; it is not a general-purpose autonomous execution sandbox or a hardened hosted service. See [supported capabilities](#capabilities) and the [roadmap and known gaps](docs/STORIES.md).
+Athena is in active development. Phases 1–5 have local implementation paths; release acceptance is still in progress. It is not a general-purpose autonomous execution sandbox or a hardened hosted service. See [supported capabilities](#capabilities) and the [roadmap and known gaps](docs/STORIES.md).
 
 | **For someone trying Athena** | **For someone building with Athena** |
 | :--- | :--- |
@@ -56,14 +56,14 @@ Athena is in active development. Its Phase 1 orchestration layer is implemented;
 
 ## Run your first task
 
-Start with Python 3.11 or newer and Bash (macOS or Linux; Windows users can use WSL). The fastest way to try the bundled local example is SQLite, with no model account, API key or database server required. The launcher installs Python dependencies on first use. For durable PostgreSQL-backed runs, use the database options below.
+Start with Python 3.11 or newer and Bash (macOS or Linux; Windows users can use WSL). Athena uses PostgreSQL with pgvector as its only persistent database. The macOS launcher installs the required dependencies; on other systems configure a PostgreSQL server with pgvector. The local example requires no model account or API key.
 
 > Already have an Athena workspace? Read the [PostgreSQL migration guide](docs/STUDIO.md#postgresql-storage) before upgrading.
 
 ```bash
 git clone https://github.com/Srujan-Sannakki/Athena.git
 cd Athena
-bash start-studio.sh --sqlite --offline
+bash start-studio.sh --offline
 ```
 
 **[Open Athena Studio ↗](http://127.0.0.1:8010/)** after the server starts.
@@ -81,7 +81,7 @@ No AI key is needed for this local example. Expand the options below for other c
 Stop the existing server with Ctrl+C.
 
 ```bash
-bash start-studio.sh --sqlite --gemini
+bash start-studio.sh --gemini
 ```
 
 Enter your own Gemini API key when prompted. The key is hidden as you type. Choose **AI-selected team** and enter your objective. Select **Plan objective** to request a model-generated plan. If Athena asks a question, answer it to resume planning. Review the proposed tools, dependencies, model routes, permissions and reservations before creating and approving the run. Free-tier quotas and data handling are subject to Google's terms.
@@ -91,16 +91,14 @@ Enter your own Gemini API key when prompted. The key is hidden as you type. Choo
 </details>
 
 <details>
-<summary><b>Choose a database — PostgreSQL or SQLite</b></summary>
+<summary><b>Configure PostgreSQL</b></summary>
 
 | Storage | Launch |
 | --- | --- |
 | PostgreSQL on macOS (Homebrew PostgreSQL 17) | `bash start-studio.sh --gemini` or `bash start-studio.sh --offline` |
 | Existing PostgreSQL server | Set `ATHENA_DATABASE_URL`, then run `bash start-studio.sh` |
-| SQLite, local alternative | `bash start-studio.sh --sqlite` |
-| SQLite, offline tools | `bash start-studio.sh --sqlite --offline` |
 
-Stop the running launcher before switching. SQLite and PostgreSQL are separate stores. The first macOS PostgreSQL start can import an existing Studio SQLite database; follow the [migration instructions](docs/STUDIO.md#postgresql-storage) to protect your data.
+SQLite is no longer a runtime option. The local launcher imports the old Studio and CSV databases only into empty PostgreSQL schemas, keeps backups, and verifies the copied rows. Follow the [migration instructions](docs/STUDIO.md#postgresql-storage) if you have existing data.
 
 </details>
 
@@ -279,7 +277,7 @@ flowchart TD
     C -->|Blocked| B["Inspect or propose recovery"]
     B --> P
     C -->|Complete| D["Deliverables, check status and audit trail"]
-    Q -.-> S[("PostgreSQL or SQLite")]
+    Q -.-> S[("PostgreSQL + pgvector")]
     W -.-> S
     C -.-> S
 ```
@@ -311,6 +309,7 @@ Expand a group to see what is available and where its limits are. For full engin
 <details>
 <summary><b>Agent orchestration and control</b></summary>
 
+- Workspace memory with local semantic search, shared agent notes and [measured model selection](docs/STUDIO.md#model-performance-and-selection).
 - Goal-driven planning, persistent clarification and per-task model selection; guided and manual alternatives.
 - Dependency graphs, parallel task execution and typed handoffs.
 - AI-proposed recovery for blocked runs with compatible checkpoint reuse and new approval.
@@ -342,7 +341,7 @@ AI interpretations remain drafts where they cannot be deterministically checked.
 | Ollama | Local model adapter |
 | OpenAI and Anthropic | Optional adapters with configured reservations |
 | PostgreSQL | Studio storage via the PostgreSQL launcher or connection URL |
-| SQLite | Local alternative and migration source |
+| pgvector | Semantic memory retrieval in PostgreSQL |
 
 Provider credentials and live compatibility must be validated in the user's environment. The budget tracks configured reservations, not a guaranteed external invoice limit.
 

@@ -8,15 +8,25 @@ from unittest.mock import patch
 class BackendTests(unittest.TestCase):
     def test_approval_to_result(self):
         from fastapi.testclient import TestClient
-        from backend import app
+        import backend
+        import psycopg
+        from psycopg import sql
+        from psycopg.rows import dict_row
+        from tests.test_storage import isolated_postgres
+        app = backend.app
         from uuid import uuid4
 
         headers = {
             "X-Athena-Request": "1", "X-Athena-File": "orders.csv",
             "X-Athena-Goal": "Sum revenue by city", "Idempotency-Key": uuid4().hex,
         }
-        with patch.dict(os.environ, ATHENA_DATABASE_URL=os.environ["ATHENA_TEST_DATABASE_URL"]):
-            with TestClient(app, headers=headers) as client:
+        dsn = os.environ["ATHENA_TEST_DATABASE_URL"]
+        with isolated_postgres(dsn) as schema:
+            with psycopg.connect(dsn) as pg:
+                pg.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            def isolated_connect():
+                return psycopg.connect(dsn, row_factory=dict_row, options=f"-csearch_path={schema}")
+            with patch.object(backend, "connect", side_effect=isolated_connect), TestClient(app, headers=headers) as client:
                 raw = b"City,Revenue\nGoa,5\nGoa,7\n"
                 response = client.post("/api/runs", content=raw)
                 self.assertEqual(response.status_code, 201, response.text)

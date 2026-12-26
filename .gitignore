@@ -8,3 +8,9 @@ __pycache__/
 .athena-pg/
 
 .athena-studio*
+
+.athena-backups/
+
+/deploy/production.env
+
+/.athena-qa/

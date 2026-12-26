@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_DB: athena_test
           POSTGRES_PASSWORD: local_ci_only
@@ -34,3 +34,4 @@ jobs:
       - run: bash scripts/check.sh
         env:
           ATHENA_SANDBOX_TEST_IMAGE: python:3.12-slim
+      - run: .venv/bin/python -m scripts.qa_objectives

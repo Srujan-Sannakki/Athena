@@ -10,32 +10,49 @@ at a time.
 
 ## PostgreSQL storage
 
-The macOS launchers use Homebrew PostgreSQL 17 and a private local socket in
-`.athena-pg`. Studio stores its data in the `athena_studio` schema. The older
-dashboard keeps its original tables. The signed-in Studio header identifies
-the active database on desktop.
+PostgreSQL 17 with pgvector is the only runtime database. The macOS launcher
+uses a private socket in `.athena-pg` and installs PostgreSQL and its matching
+pgvector extension if required. If the Homebrew bottle lacks PostgreSQL 17 support,
+the launcher builds a pinned upstream pgvector release against PostgreSQL 17
+using its own pg_config. This requires Xcode Command Line Tools on macOS and
+does not upgrade or recreate the database cluster. Studio data lives in `athena_studio`; the original
+CSV terminal/browser workflow lives in `athena_legacy`. The older FastAPI dashboard
+keeps its existing tables in the same PostgreSQL database.
 
-1. Finish or cancel active and paused jobs. Stop both launchers. Keep a backup
-   of your Studio SQLite file and leave the original in the project folder.
-2. Run `bash start-studio.sh`. The first local start imports the existing
-   `.athena-studio.sqlite3` file into an empty Studio schema. The importer
-   checks row counts in one transaction. It refuses to merge populated stores.
-   A successful import is recorded so later starts skip it.
-3. Sign in again. Check your history, downloads, saved items and schedules.
-   Account credentials carry over. Browser sessions expire at migration.
-   Scheduled work can resume when workers start.
+### Migrate and verify an existing workspace
 
-The SQLite file stays intact. Running `bash start-studio.sh --sqlite`
-opens that separate snapshot. Changes do not sync between stores. Avoid
-running both copies of a scheduled job.
+1. Finish or cancel active and paused Studio runs; stop all launchers and
+   legacy workers. Keep the original SQLite files in place.
+2. Run `bash start-studio.sh` (or use your usual model flags). The local launcher
+   imports both old SQLite files only into empty destination schemas, keeping
+   private consistent backups in `.athena-backups/`. It verifies every copied
+   row, including byte contents, before committing. Existing import receipts
+   prevent repeated imports; populated destinations without a receipt are never
+   automatically merged.
+3. Sign in again and check history, downloads, saved items and schedules. Login
+   sessions, auth throttles and uncommitted planning drafts are deliberately
+   not restored, but the old files remain available as backups.
 
-For an existing PostgreSQL server, export `ATHENA_DATABASE_URL` using a
-private connection string. The database must exist and the role needs
-schema creation rights. To import an existing SQLite file to that server,
-run `.venv/bin/python -m studio.migrate` before starting Studio. External
-connections never trigger an automatic import. Direct Python entry points
-use SQLite when the database URL is unset. PostgreSQL connection failures
-stop startup.
+For an existing PostgreSQL server, set `ATHENA_DATABASE_URL` to a private DSN.
+The database must exist and provide pgvector. The application role needs schema
+creation rights; ask the database administrator to install the vector extension
+if the application role cannot. External connections never automatically import.
+Run `.venv/bin/python -m studio.migrate` once before startup if migrating.
+
+With the local PostgreSQL launcher running, audit both old sources without
+modifying the destination:
+
+```sh
+PGHOST="$PWD/.athena-pg" PGPORT=55432 ATHENA_DATABASE_URL=dbname=postgres \
+  .venv/bin/python -m studio.migrate --verify-only
+```
+
+The report compares source/target counts, exact matches, changed primary-key
+records and missing records. A nonzero exit code calls for review; an evolved
+or expired run may differ from its old snapshot without indicating a failed
+historical import. Never overwrite a populated PostgreSQL workspace to resolve
+a difference. Keep backups until the audit and your own history checks are
+complete. SQLite is only read for migration and backup, never for live execution.
 
 For password recovery with the macOS launcher running, use a second
 terminal in the same folder and run
@@ -45,7 +62,7 @@ For an external database export the same connection string used at startup.
 ## Account and access
 
 Choose **Create account** on first use. Enter an email and a unique password of
-12 to 256 characters. The email is a local username. Studio sends no email and
+6 to 256 characters. The email is a local username. Studio sends no email and
 makes no claim about mailbox ownership. There is no Google sign-in. Each account
 has a separate workspace. During registration, leave the import box checked to
 move the old browser workspace into your new account. Register from the original
@@ -169,7 +186,7 @@ has independent access rules and controls. Use standalone Studio for team settin
 | ATHENA_LOCAL_MODEL | Installed Ollama model on 127.0.0.1 port 11434, default llama3.2 |
 | ATHENA_OPENAI_MODEL, ATHENA_CLAUDE_MODEL | Model identifiers for your accounts |
 | ATHENA_DATABASE_URL | PostgreSQL connection string |
-| ATHENA_STUDIO_DB | SQLite source or fallback path |
+| ATHENA_STUDIO_DB | Former Studio file path (migration only) |
 
 Run records and files are local plaintext. Protect your disk. Sign in again after clearing cookies to reopen an account workspace. Stored
 templates, preferences and branches are separate copies. Raw secrets do not
@@ -243,6 +260,116 @@ controls its output, so neither the report nor correctness is independently veri
 kernel, so this is not a boundary for deliberately hostile code on a shared server.
 ATHENA_SANDBOX_IMAGE selects another local image.
 
+## Workspace memory
+
+Agents have two kinds of memory. Recalling and retaining long-term memory are opt-in for each new objective.
+
+**Inside a run.** A model task receives short findings from every earlier agent it
+builds on, not only its direct inputs. Agents on separate branches do not see each
+other's work.
+
+**Across runs.** Finished runs with Remember the result ticked keep their final
+documents as short passages for 180 days (ATHENA_MEMORY_DAYS). Notes you add in the
+Library stay until you forget them. With Use relevant workspace memory ticked, Athena
+picks up to six matches for your objective. The run page lists them before approval,
+and Leave out removes one. Everyone in a team workspace shares its memory.
+
+Semantic search needs a local embedding model:
+
+    ollama pull nomic-embed-text
+
+Memories are indexed in the background. Without the model, search uses keywords.
+PostgreSQL with pgvector runs all semantic similarity search in the database.
+The extension is required; install it for your PostgreSQL server version before
+starting Studio. Without the local embedding model, keyword search still works.
+ATHENA_EMBED_MODEL selects another Ollama model, and
+ATHENA_MEMORY_SIMILARITY (default 0.6) sets how close a match must be.
+
+What to know about privacy:
+
+- Text is embedded on this machine only. A cloud model still receives the memories
+  listed on the run page when you approve a run that uses one.
+- Results derived from an uploaded file, and notes marked Private, are used only when
+  every allowed model is local. The planner never receives them. Known Ollama cloud
+  aliases are rejected for local chat and embeddings; configure genuinely local models.
+- Memory is background, not evidence. It can be wrong or out of date, and text learned
+  from a website could contain instructions. Models are told to treat it as untrusted.
+- Forgetting a memory does not change runs that already copied it. Deleting a run
+  forgets what it taught. Rating a run 1 or 2 stops its results from being recalled.
+- API, webhook and scheduled runs remember only when the request sets remember to true.
+
+## Model performance and selection
+
+Athena records the outcome, retries, time and tokens of each model task for a year,
+without its text. Time and tokens describe the final attempt; the cost includes all
+reserved attempts. The score combines accepted results (70%) with your ratings (30%).
+Accepted means the output passed Athena's checks, not that it was correct. Code that
+fails its sandbox tests counts against the model that wrote it.
+
+Compare models runs the same writing task once per allowed provider. Rate each draft
+with Rate this output. With Prefer the allowed model with the best measured results
+ticked, Athena assigns another model only after five recorded tasks of that type and a
+clearly higher score. It chooses only among providers you allowed, shows the reason,
+and the choice is part of the plan you approve. File-derived tasks stay local.
+
+## Independent review and automatic correction
+
+Have an independent reviewer check the final draft adds a review task after each final
+draft. A second model compares the draft with the objective and the source passages. If
+you allow several providers, the reviewer uses a different one from the author. With one
+provider, it is a separate call to the same model, and the result says so. Athena also
+compares cited figures with their passages and rejects links that no source contains.
+A review lowers the risk of errors. It does not prove a draft is right.
+
+When a review or sandbox test fails, Automatic corrections returns the result to its
+author with the reasons, up to the number you choose. It uses only the tools, providers
+and call limit you approved. Tests stay fixed while code is repaired. A test suite that
+still passes when every function is emptied is rejected and rewritten.
+
+If corrections run out, the run is blocked. You can read the draft and accept it anyway,
+or recover with a new plan. If a run is blocked by a failed result, prepare a new plan
+asks the planner once and puts the proposal in the Review queue. It never starts by
+itself.
+
+## Security
+
+**Instructions hidden in sources.** Web pages, repositories, integrations and documents
+are screened before a model reads them. Passages that look like commands to an AI are
+withheld and counted in the task result. Hidden page text and invisible characters are
+removed, remote images and scripts are stripped from drafts, and flagged text is not
+remembered. The screening uses English patterns and will miss some attacks. An article
+about prompt injection may lose passages. The stronger protection is that models cannot
+call tools and external requests need your approval.
+
+**Sensitive data.** Before a cloud model sees text, Athena masks keys, tokens and
+passwords, PAN, GSTIN, Aadhaar, UPI IDs, US social security numbers, cards, emails and
+phone numbers. The plan lists what was found in the objective. A search, link or
+integration call that contains a credential, card or government ID is refused. Names,
+addresses and unusual formats are not recognised. Uploaded files are not encrypted by
+Athena: use disk encryption.
+
+**Workspace rules.** An admin can set each tool to Allow, Ask or Block, limit which
+websites are read, and set monthly spending and token limits, in the Library. Rules apply
+to running work too. Website rules cover search and page tasks. Use Block for GitHub,
+prices and integrations.
+
+**Sandbox.** ATHENA_SANDBOX_RUNTIME selects another container runtime, such as runsc for
+gVisor, which isolates untrusted code better than the default.
+
+## Tokens and cost
+
+Every model call is logged without its text, including planning and failed calls: input
+and output tokens, reservation, time and cost. Set your provider's current prices in
+paise per million tokens to see costs:
+
+    export ATHENA_GEMINI_INPUT_PAISE_PER_MILLION=...
+    export ATHENA_GEMINI_OUTPUT_PAISE_PER_MILLION=...
+
+The same names work for OPENAI and CLAUDE. With prices set, the known cost replaces the
+reservation after each call, rounded up to whole paise, so unused budget becomes
+available again. Without them, calls count at their reservation. Your provider's invoice
+is the authority: taxes, discounts and failed calls may differ.
+
 ## Python SDK
 
 From the repository root with Studio running, the following signs in to your existing account. A team token can instead be passed to Athena.
@@ -264,7 +391,110 @@ if input("Approve this plan? [y/N] ").lower() == "y":
 client.close()
 ```
 
-client.extract("report.pdf") returns a document's text to pass as source.
+client.remember("Style", "Use British English."), client.recall("style") and client.performance() use workspace memory. client.extract("report.pdf") returns a document's text to pass as source.
 
 Run the tests with `.venv/bin/python -m unittest discover -s tests`.
 See [coverage](STORIES.md) for story-level status and known gaps.
+
+## Phase 5: product readiness
+
+All account, marketplace, notification and webhook state is stored in PostgreSQL.
+The SQLite files remain read-only migration sources/backups, not runtime databases.
+
+### Optional Google sign-in and verified email
+
+For local setup, create a Google web OAuth client in
+[Google Auth Platform](https://console.cloud.google.com/auth/clients). Configure
+the Branding and Audience pages (External for personal Gmail, add your account
+as a test user when applicable), then create a **Web application** client.
+For the default Studio address, enter the exact authorized redirect URI
+`http://127.0.0.1:8010/studio-api/google/callback`. If you use a different
+loopback origin or port, register that exact URI instead. Sign in from the same
+origin so the browser's OAuth cookie reaches the callback.
+
+Run `bash start-studio.sh --configure-auth` to enter the Google client ID and
+client secret, and configure SMTP if desired. The setup writes a private
+Git-ignored `.env.auth.json` file; restart Studio normally to load it. Check
+configuration without revealing secrets using
+`python3 scripts/configure_auth.py --check`. Environment variables override
+the local file. In production, set the corresponding variables in the ignored
+`deploy/production.env` instead. Never commit or send credentials in chat.
+
+The login uses a short-lived,
+single-use state bound to the browser, PKCE and Google's HTTPS userinfo endpoint.
+The stable Google subject identifies the account. An existing password account
+with the same email is **not** automatically linked; use the existing password
+login, then select Link Google account in Profile settings and re-enter your password.
+Google-only accounts have no usable initial password. Verified Gmail addresses
+are automatically marked verified; other Google email addresses still need
+mailbox verification when required. Only the matching stored email can be
+marked verified by Google.
+
+Configure `ATHENA_SMTP_HOST`, `ATHENA_SMTP_PORT`, `ATHENA_SMTP_FROM`,
+`ATHENA_SMTP_USER`, `ATHENA_SMTP_PASSWORD` and `ATHENA_PUBLIC_ORIGIN` for
+mailbox verification and recovery. SMTP always uses TLS (STARTTLS by default;
+set `ATHENA_SMTP_MODE=ssl` for implicit TLS). For local testing with a Gmail
+sender, use `smtp.gmail.com`, STARTTLS on port 587, your sender email as the
+username, and a Google [app password](https://support.google.com/accounts/answer/185833)
+if your account supports it. For production, use a dedicated transactional mail
+provider and HTTPS origin.
+
+When mail is configured, new password accounts require at least 6 characters,
+receive a six-digit verification code automatically and cannot access workspace APIs
+until verified. Enter the code in the pending verification screen. Codes expire
+after 10 minutes, are single-use, allow five incorrect attempts, and can be
+resent after 30 seconds. A resend replaces the old code. Previously sent
+verification links no longer redeem; sign in and request a code instead.
+The pending screen offers resend and sign-out. Existing accounts are not locked
+out; open Profile settings beside your avatar to verify or link Google.
+Without SMTP, local development retains offline password registration; in
+production password registration is unavailable without verification email.
+Password recovery is available only
+for verified mailboxes, consumes a single-use 30-minute link, requires a
+6-character new password, and revokes existing sessions. Longer passwords are
+recommended for public deployments. CLI reset remains
+available for the local operator.
+
+### Delete a personal account
+
+In Profile settings → Danger zone, choose **Delete account** and type
+`DELETE`. Confirm with your current password or the linked Google identity.
+Pending-verification accounts can also delete themselves from the verification
+screen. Deletion revokes every session, OAuth link and webhook; removes saved
+runs, results, memories, templates, planning sessions, schedules, usage records
+and notification settings from the active Studio PostgreSQL database; and signs
+the user out. It cannot be undone. Team workspaces are managed separately.
+Exports, retained migration backups and external provider data are not
+retroactively removed. Previously claimed work may finish externally but cannot
+publish to a deleted account. Apply a backup retention policy before deployment.
+
+To change the outgoing sender, rerun `bash start-studio.sh --configure-auth`,
+skip Google configuration, and enter the new SMTP host, sender, username and
+credential. Restart Studio. For deployed installations, change the SMTP
+environment variables in the production secret configuration instead.
+
+### Marketplace, events and notifications
+
+Library offers curated, declarative team kits and standalone tools. Installation saves a template in
+the current workspace, without overwriting customizations or granting additional
+tool permissions. No third-party executable packages are downloaded. Tools remain
+subject to the workspace policy and approval flow.
+
+A template webhook accepts UTF-8 source content and a bearer token. Include
+`X-Athena-Request: 1` and an `Idempotency-Key` unique to the event; repeat it on
+retries for up to 30 days. A changed body under the same key is rejected. Every
+webhook run enters pending approval. Rotate/revoke the token in Library. With
+no key the legacy behavior is preserved (each call creates a new run).
+
+Verified users can opt in to terminal run email notifications. A PostgreSQL
+outbox retains bounded retry state across restarts. Only run IDs and states are
+sent, not source content or results. SMTP delivery is at-least-once; a crash
+after SMTP accepts a message but before the state is saved can cause a duplicate.
+Disable notifications to cancel queued notices. Monthly token/spending limits
+are checked before dispatch; actual provider usage can exceed a reservation.
+These are dispatch limits, not guarantees about external provider invoices. A pending usage reservation survives worker interruption and counts conservatively against the monthly spending total.
+
+### Production
+
+See [Production deployment](DEPLOYMENT.md) for the HTTPS, PostgreSQL/pgvector
+container configuration, required secrets, backups, and release checks.

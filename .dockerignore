@@ -1,0 +1,7 @@
+.git
+.venv
+.athena*
+.env*
+**/__pycache__
+**/*.sqlite3*
+deploy/production.env

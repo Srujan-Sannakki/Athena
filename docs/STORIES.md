@@ -1,6 +1,6 @@
 # Athena user story coverage
 
-Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with the [Studio guide](STUDIO.md) and [Studio tests](../tests/test_studio.py). Phase 2 checks: [tests](../tests/test_phase2.py). See also the [targeted regressions](../tests/test_regressions.py).
+Scope reviewed against the 20 December 2026 user stories. Implemented indicates a local code path. Partial includes runtime dependencies, missing acceptance criteria and checks still to perform. These are engineering assessments, not acceptance sign-off. Start with the [Studio guide](STUDIO.md) and [Studio tests](../tests/test_studio.py). Phase 2 checks: [tests](../tests/test_phase2.py). Phase 3 checks: [tests](../tests/test_phase3.py). Phase 4 checks: [tests](../tests/test_phase4.py). Phase 5 checks: [tests](../tests/test_phase5.py). See also the [targeted regressions](../tests/test_regressions.py).
 
 | Story | Status | Evidence or gap |
 |---|---|---|
@@ -30,11 +30,11 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-8.2 Retry temporary failures | Implemented | One retry for temporary failures. Permission errors stop |
 | US-8.3 Reconnect without gaps | Implemented | Complete event history fetched after reconnect |
 | US-9.1 Set a budget | Partial | Call, agent, active-time and fixed reservation caps; unknown cloud cost blocks dispatch. No guaranteed provider invoice cap |
-| US-9.2 Track spending live | Partial | Reservations and reported tokens. No invoice reconciliation |
+| US-9.2 Track spending live | Partial | Input and output tokens, reservations and operator-priced cost for every call. Monthly limits. No invoice reconciliation |
 | US-10.1 Use different models | Partial | Gemini, OpenAI, Claude and Ollama adapters. Live credentials untested |
-| US-10.2 Right model for the job | Partial | Per-task provider selection within an authorized model set and optional local routing. No measured quality optimizer |
-| US-11.1 Shared project memory | Partial | Current run dependencies and branches. No automatic project retrieval |
-| US-11.2 Learn across runs | Partial | Editable, removable preferences inserted explicitly. No automatic learning |
+| US-10.2 Right model for the job | Partial | Per-task selection from measured outcomes and ratings among authorized providers. Needs five recorded tasks per type |
+| US-11.1 Shared project memory | Implemented | Shared notes inside a run and workspace memory across runs, shown before approval. Live embedding quality untested |
+| US-11.2 Learn across runs | Partial | Opt-in retention of finished results, semantic and keyword recall, ratings suppress poor results. No automatic fact checking |
 | US-12.1 Download finished work | Implemented | ZIP files with status, checks, usage and reservations |
 | US-12.2 Own and delete my data | Implemented | Email account or team isolation, deletion and 30-day run expiry |
 | US-12.3 Rerun with changes | Implemented | Rerun and branch controls |
@@ -50,11 +50,11 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-16.2 Branch a run | Implemented | Branch comparison with bounded text previews |
 | US-16.3 Replay | Implemented | Ordered event replay slider |
 | US-17.1 Rate results | Implemented | Ratings and notes |
-| US-17.2 Agent scorecards | Partial | Tool scorecards and historical costs by deliverable name. No template-specific attribution |
-| US-17.3 Evaluation suites | Partial | Output fragment assertions saved with templates. No benchmark comparison runner |
-| US-18.1 Prompt-injection defence | Partial | Constrained tool dispatch and untrusted source instructions. Residual injection risk |
-| US-18.2 Sensitive-data protection | Partial | Pattern-based masking preserves valid ISO dates and redacts phone/card patterns |
-| US-18.3 Policy rules | Partial | Disabled tools and maximum budgets. No external recipient policy engine |
+| US-17.2 Agent scorecards | Partial | Tool scorecards plus scores by model and task type. No template-specific attribution |
+| US-17.3 Evaluation suites | Partial | Output fragment assertions and a one-task model comparison with ratings. No scored benchmark suite |
+| US-18.1 Prompt-injection defence | Partial | Pattern screening, hidden text removal, output cleaning and structural limits. Residual injection risk |
+| US-18.2 Sensitive-data protection | Partial | Validated card, Aadhaar, PAN, GSTIN, UPI and key masking; outbound credential refusal. No name or address detection |
+| US-18.3 Policy rules | Partial | Admin rules per tool, website allow and deny lists, monthly limits. No per-recipient rules |
 | US-18.4 Secrets vault and kill switch | Partial | Keychain adapter and workspace stop. In-flight third-party requests cannot be revoked |
 | US-19.1 Shared workspaces | Partial | Team membership and comments. Self-hosted multi-user deployment untested |
 | US-19.2 Roles | Partial | Local email registration, session expiry and team role checks. Team provisioning remains operator-managed |
@@ -72,3 +72,10 @@ Scope reviewed against the 20 December 2026 user stories. Implemented indicates 
 | US-23.1 Keyboard and screen-reader support | Partial | Labels, focus styles and keyboard alternatives. Full accessibility audit pending |
 | US-23.2 Mobile companion | Partial | Responsive login scene regression and 390 × 844 browser capture. No remote mobile deployment |
 | US-23.3 Voice and multilingual input | Partial | Browser voice recognition and Unicode goals. No end-to-end translation tests |
+
+
+## Product readiness
+
+- Optional Google OAuth, explicit account linking, mailbox verification and password recovery implemented; live provider configuration and acceptance testing pending.
+- Curated built-in marketplace, webhook event deduplication, and retryable email outbox implemented. Arbitrary third-party executable plugins are not installed.
+- Production deployment assets and HTTP integration checks added; latest full PostgreSQL run, real-world model and public deployment acceptance remain release gates. See the [release readiness review](RELEASE_READINESS.md) for verified results and remaining risks.

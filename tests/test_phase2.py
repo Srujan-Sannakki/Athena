@@ -210,14 +210,9 @@ class IntegrationTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
-        temporary = TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        env = patch.dict(os.environ, {"ATHENA_DATABASE_URL": "", "ATHENA_OFFLINE": "0"})
-        env.start()
-        self.addCleanup(env.stop)
-        database = patch.object(e, "DB", Path(temporary.name) / "s.sqlite3")
-        database.start()
-        self.addCleanup(database.stop)
+        from tests.test_storage import isolated_postgres
+        self.enterContext(patch.dict(os.environ, {"ATHENA_OFFLINE": "0"}))
+        self.enterContext(isolated_postgres())
         e.init()
 
     def run_job(self, data, reply):
@@ -406,13 +401,3 @@ class HardeningTests(unittest.TestCase):
         with patch.dict(os.environ, {"ATHENA_READ_TOOLS": json.dumps({"ext_q": spec}),
                                     "ATHENA_ALLOW_READ_POST": "1"}):
             self.assertIn("ext_q", extensions.registry())
-
-
-if os.getenv("ATHENA_TEST_DATABASE_URL"):
-    from tests.test_storage import isolated_postgres
-
-    class PostgresPhase2WorkflowTests(WorkflowTests):
-        def setUp(self):
-            self.enterContext(patch.dict(os.environ, {"ATHENA_OFFLINE": "0"}))
-            self.enterContext(isolated_postgres(os.environ["ATHENA_TEST_DATABASE_URL"]))
-            e.init()

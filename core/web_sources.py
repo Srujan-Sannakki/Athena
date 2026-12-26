@@ -28,9 +28,14 @@ def pinned_url(url):
     return httpx.URL(url).copy_with(host=str(addresses[0])), host
 
 
-def read(url, extra=(), limit=1500000):
-    """Return (final_url, text, mime). Types named in extra are returned as bytes."""
+def read(url, extra=(), limit=1500000, allow=None):
+    """Return (final_url, text, mime). Types named in extra are returned as bytes.
+
+    allow, when given, is asked about every address, including redirects, before it is contacted.
+    """
     for _ in range(4):
+        if allow and not allow(url):
+            raise ValueError("Workspace policy does not allow this website.")
         target, host = pinned_url(url)
         # Pin the validated address while retaining TLS hostname verification.
         with httpx.Client(trust_env=False) as client, client.stream("GET", target, headers={"Host": host, "Accept-Encoding": "identity"},
@@ -55,11 +60,23 @@ def read(url, extra=(), limit=1500000):
 
 
 class Page(HTMLParser):
+    # Hidden text is a common carrier for instructions aimed at AI readers.
+    CONTAINERS = {"div", "span", "section", "aside", "article", "table", "ul", "ol", "font", "details", "template"}
+
     def __init__(self):
         super().__init__()
         self.links, self.lines, self.skip = [], [], 0
+        self.hidden, self.depth = None, 0
 
     def handle_starttag(self, tag, attrs):
+        if self.hidden:
+            self.depth += tag == self.hidden
+            return
+        style = re.sub(r"\s", "", (dict(attrs).get("style") or "").lower())
+        if tag in self.CONTAINERS and not self.skip and (tag == "template" or any(k == "hidden" for k, _ in attrs) or re.search(
+                r"display:none|visibility:hidden|opacity:0(?:[;%]|$)|font-size:0(?:[a-z%;]|$)", style)):
+            self.hidden, self.depth = tag, 1
+            return
         if tag in ("script", "style", "noscript", "svg"):
             self.skip += 1
         if self.skip:
@@ -74,11 +91,16 @@ class Page(HTMLParser):
                 self.links.append(link)
 
     def handle_endtag(self, tag):
+        if self.hidden:
+            self.depth -= tag == self.hidden
+            if not self.depth:
+                self.hidden = None
+            return
         if tag in ("script", "style", "noscript", "svg"):
             self.skip = max(0, self.skip - 1)
 
     def handle_data(self, data):
-        if not self.skip and data.strip():
+        if not self.skip and not self.hidden and data.strip():
             self.lines.append(" ".join(data.split()))
 
 

@@ -30,8 +30,9 @@ def urls(value):
     return found
 
 
-def document(url):
-    final, body, mime = web_sources.read(url, extra=(PDF,), limit=documents.MAX_FILE + 1)
+def document(url, permit=None):
+    rules = {"allow": permit} if permit else {}
+    final, body, mime = web_sources.read(url, extra=(PDF,), limit=documents.MAX_FILE + 1, **rules)
     if mime == PDF:
         body = documents.extract("page.pdf", body)["text"]
     elif mime == "text/html":
@@ -79,13 +80,13 @@ def select(pages, question, limit=PASSAGES):
     return evidence
 
 
-def gather(links, question, limit, warnings=()):
+def gather(links, question, limit, warnings=(), permit=None):
     pages, failed = [], 0
     for link in links:
         if len(pages) == limit:
             break
         try:
-            page = document(link)
+            page = document(link, permit)
         except (httpx.HTTPError, OSError, ValueError, KeyError):
             failed += 1
             continue
@@ -102,15 +103,19 @@ def gather(links, question, limit, warnings=()):
     return {"evidence": evidence, "sources": [p["url"] for p in pages], "warnings": notes}
 
 
-def search(instruction, goal):
+def search(instruction, goal, permit=None):
     queries = lines(instruction, MAX_QUERIES, "search queries")
     links, failed = candidates(queries)
+    if permit:
+        links = [url for url in links if permit(url)]
+        if not links:
+            raise ValueError("No search results from allowed websites.")
     # Enough pages to compare sources, without an unbounded crawl.
     limit = min(MAX_PAGES, 4 + 2 * (len(queries) - 1))
     return gather(links[:limit * 3], goal + " " + instruction, limit,
-                  [f"{failed} query search(es) failed"] if failed else [])
+                  [f"{failed} query search(es) failed"] if failed else [], permit)
 
 
-def read_pages(instruction, goal):
+def read_pages(instruction, goal, permit=None):
     found = urls(instruction)
-    return gather(found, goal, len(found))
+    return gather(found, goal, len(found), permit=permit)

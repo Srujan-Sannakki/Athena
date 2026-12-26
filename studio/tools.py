@@ -13,7 +13,7 @@ from . import extensions
 from athena import calculate, format_amount, read_rows, verify
 from core.workflows import extract, check_notes
 from core.research import gather, repository
-from . import research, sandbox
+from . import guard, policy, privacy, research, review, sandbox
 from . import repository as repo_analysis
 from core.web_sources import public_url
 from core.prices import parse, history
@@ -40,12 +40,12 @@ TOOLS = {
     "prices": ("Market analyst", [], "evidence", "Read historical closes for SYMBOL YYYY-MM-DD YYYY-MM-DD."),
     "synthesize": ("Analyst", ["evidence"], "draft", "Answer from the supplied excerpts. Cite supporting passage numbers like [1]."),
     "compose": ("Integrator", ["draft"], "draft", "Combine one or more connected drafts, evidence sets, test results or locally verified summaries into a deliverable. Preserve citations and uncertainty."),
+    "review": ("Independent reviewer", ["draft"], "draft", "Check the draft against the objective and its sources. Fails when a major problem is found."),
     "run": ("Test runner", ["python","tests"], "tested", "Run the tests against the module inside the isolated sandbox."),
     "execute": ("Code runner", ["python"], "tested", "Run the module as a script inside the isolated sandbox and capture its output."),
 }
-AI = {"write","edit","develop","tests","synthesize","compose","digest"}
+AI = {"write","edit","develop","tests","synthesize","compose","digest","review"}
 SANDBOX = {"run","execute"}
-QUESTION_PROTOCOL = '\nIf essential user information is missing and no reasonable result can be produced, return ONLY {"athena_question":"your concise question"} instead of guessing. Never request keys, passwords or tokens.'
 
 
 # About 36 KB of passages, which fits the local context window requested below.
@@ -57,7 +57,10 @@ class NeedsInput(Exception):
 
 
 class TestsFailed(Exception):
-    pass
+    """target is the position of the input at fault: 0 for the code, 1 for the tests."""
+    def __init__(self,message,target=0,detail=""):
+        super().__init__(message)
+        self.target,self.detail = target,detail or message
 
 
 NETWORK = {"search","page","github","repo","prices"}
@@ -75,6 +78,7 @@ FLOWS = {
     "repository": ["repo","synthesize"],
     "document": ["digest"],
     "tested": ["develop","tests","run"],
+    "compare": [],
     "manual": [],
 }
 
@@ -126,6 +130,14 @@ def source_plan(goal, sources, summarize, thorough):
     return nodes
 
 
+def lineage(plan):
+    """For each task, whether its result derives from the uploaded file."""
+    out = []
+    for node in plan:
+        out.append(node["tool"] in FILES or any(out[d] for d in node["inputs"]))
+    return out
+
+
 def validate(plan, config, text):
     if not isinstance(plan, list) or not 1 <= len(plan) <= config["agents"]:
         raise ValueError("Choose at least one task within the agent limit.")
@@ -142,7 +154,7 @@ def validate(plan, config, text):
                 raise ValueError(f"Task {i+1} has an invalid {key}.")
         if not isinstance(deps,list) or any(type(d)!=int or not 0 <= d < i for d in deps) or len(set(deps))!=len(deps):
             raise ValueError(f"Task {i+1} has missing, duplicate or cyclic dependencies.")
-        if "provider" in node and not (tool=="digest" and node["provider"]=="Local") and (
+        if "provider" in node and not (tool in {"digest","review"} and node["provider"]=="Local") and (
                 tool not in AI or tool=="digest" or not isinstance(node["provider"],str)
                 or node["provider"] not in config.get("routes",{})):
             raise ValueError(f"Task {i+1} requested an unauthorized model provider.")
@@ -165,6 +177,9 @@ def validate(plan, config, text):
             rows = read_rows(text.encode(),(config["group"],config["amount"]))
             if not rows:
                 raise ValueError("CSV has no data records.")
+        found = privacy.blocked(node["instruction"]) if tool in NETWORK else None
+        if found:
+            raise ValueError(f"Task {i+1} would send a {found} to an outside service. Remove it from the task.")
         if tool in {"page","github","repo","prices"}:
             {"page":research.urls,"github":repository,"repo":repository,"prices":parse}[tool](node["instruction"])
         if tool=="search":
@@ -259,18 +274,46 @@ def spread(evidence, limit):
     return [evidence[i] for i in sorted(order[:limit])]
 
 
-def _raise_question(output):
-    if not output.startswith("{"):
+def _raise_question(output, *, allow=True):
+    """Clarify only when a valid question is returned by a clarifiable task."""
+    candidate = output.strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", candidate, re.S|re.I)
+    if fenced:
+        candidate = fenced[1].strip()
+    if not candidate.startswith("{"):
         return
     try:
-        question = json.loads(output)
+        question = json.loads(candidate)
     except ValueError:
         return
-    if isinstance(question,dict) and set(question)=={"athena_question"} and isinstance(question["athena_question"],str) and question["athena_question"].strip():
-        raise NeedsInput(question["athena_question"].strip()[:500])
+    if not isinstance(question,dict) or "athena_question" not in question:
+        return
+    value = question["athena_question"]
+    if not allow:
+        raise ValueError("Return a direct Markdown answer using available evidence and citations, not a clarification object.")
+    if set(question)!={"athena_question"} or not isinstance(value,str) or not 2<=len(value.strip())<=500 or not value.strip().endswith("?"):
+        # A declarative answer in the reserved clarification field is invalid
+        # output, not a genuine human-input dependency. Normal retry applies.
+        raise ValueError("Return the deliverable directly; use clarification JSON only for an actual question ending in '?'.")
+    raise NeedsInput(value.strip())
 
 
 def perform(node, parents, cfg, text, generate):
+    result = _perform(node,parents,cfg,text,generate)
+    if node["tool"] in NETWORK and result.get("evidence"):
+        # Remove likely instructions before any model can read them.
+        result["evidence"],withheld = guard.screen(result["evidence"])
+        if withheld:
+            if not result["evidence"]:
+                raise ValueError("Every passage looked like an instruction to an AI.")
+            result["withheld"] = withheld
+            result["check"] += f" · {len(withheld)} passages withheld as possible AI instructions"
+            if "sources.md" in result.get("files",{}):
+                result["files"]["sources.md"] = "\n\n".join(x["quote"]+"\n\n"+x["link"] for x in result["evidence"])
+    return result
+
+
+def _perform(node, parents, cfg, text, generate):
     tool = node["tool"]
     arg = node["instruction"]
     if tool == "validate":
@@ -322,7 +365,8 @@ def perform(node, parents, cfg, text, generate):
         return {"evidence":found["evidence"],"files":{"repository.md":found["report"]},"confidence":"Source excerpts",
                 "check":f"{found['files_read']} files read at a pinned commit"+(f" · {note}" if note else "")}
     if tool in ("search","page"):
-        found = (research.search if tool=="search" else research.read_pages)(arg,cfg["goal"])
+        found = (research.search if tool=="search" else research.read_pages)(
+            arg,cfg["goal"],(lambda url:policy.permits(cfg["domains"],url)) if cfg.get("domains") else None)
         note = "; ".join(found["warnings"])
         return {"evidence":found["evidence"],"confidence":"Source excerpts",
                 "check":f"{len(found['sources'])} sources read"+(f" · {note}" if note else ""),
@@ -348,19 +392,32 @@ def perform(node, parents, cfg, text, generate):
         result = sandbox.run(files,"tests" if tool=="run" else "script")
         if not result["passed"]:
             label = "Tests failed" if tool=="run" else f"Script failed (exit {result['exit']})"
-            raise TestsFailed(label+": "+result["output"][-300:])
+            detail = result["output"][-4000:]
+            if tool=="run":
+                detail += "\n\nThe tests are fixed and must pass:\n"+files["test_solution.py"][:8000]
+            raise TestsFailed(label+": "+result["output"][-300:],0,detail)
+        if tool=="run":
+            # Tests that accept an empty implementation prove nothing.
+            empty = sandbox.run({**files,"solution.py":sandbox.hollow(files["solution.py"])},"tests")
+            if empty["passed"]:
+                raise TestsFailed("Tests prove nothing: they still pass when every function does nothing.",1,
+                                  "The tests still pass when every function body is removed. Assert on real return values and effects.")
         # The report is what the sandbox printed. Code under test controls that text.
         report = result["output"] or "(no output)"
-        check = (f"Container reported {result['tests']} passing model-written tests. Output is not independently verified."
+        check = (f"Container reported {result['tests']} passing model-written tests, which fail when the code is emptied. They may still miss errors."
                  if tool=="run" else "Script exited successfully in an isolated container. Output not verified.")
         return {"files":{**files,"result.txt":report},"content":report[:20000],"check":check,
                 "confidence":"Model tests reported pass" if tool=="run" else "Executed"}
     if tool=="digest":
         document = text.strip()
         selected = research.select([{"url":"attached document","text":document}],cfg["goal"]+" "+arg,DOCUMENT_PASSAGES)
+        selected,withheld = guard.screen(selected)
+        if not selected:
+            raise ValueError("Every passage looked like an instruction to an AI.")
         output = generate(arg,[],selected).strip()
+        _raise_question(output, allow=False)
+        output = guard.clean_output(output)
         ids = sorted(set(map(int,re.findall(r"\[(\d{1,5})\]",output))))
-        _raise_question(output)
         if not ids or min(ids)<1 or max(ids)>len(selected):
             raise ValueError("Citations must use supplied passage numbers.")
         total = len(document)
@@ -368,8 +425,12 @@ def perform(node, parents, cfg, text, generate):
         scope = ("Whole document supplied to the model." if covered>=total*.9
                  else f"Only the {len(selected)} passages closest to the objective were read, about {max(1,covered*100//total)}% of the document.")
         output += "\n\n## Sources\n"+"\n".join(f"[{i}] {selected[i-1]['quote']}" for i in ids)
-        return {"content":output,"files":{"analysis.md":output+"\n\n"+scope+"\n"},"confidence":"Unverified draft",
-                "check":"Passage IDs checked. "+scope}
+        if withheld:
+            scope += f" {len(withheld)} passages withheld as possible AI instructions."
+        return {"content":output,"grounds":selected,"withheld":withheld,"files":{"analysis.md":output+"\n\n"+scope+"\n"},
+                "confidence":"Unverified draft","check":"Passage IDs checked. "+scope}
+    if tool=="review":
+        return review.perform(parents[0],cfg["provider"],cfg["model"],generate)
     if tool in AI:
         limit = max(1,60//max(1,len(parents)))
         evidence = [x for p in parents for x in spread(p.get("evidence",[]),limit)]
@@ -380,7 +441,7 @@ def perform(node, parents, cfg, text, generate):
             context += [p["files"][name] for p in parents if "content" not in p
                         for name in ("summary.md","actions.md") if name in p.get("files",{})]
         output = generate(arg,context,evidence).strip()
-        _raise_question(output)
+        _raise_question(output, allow=tool!="synthesize")
         if not output:
             raise ValueError("Empty model response.")
         if tool in ("develop","tests"):
@@ -393,6 +454,7 @@ def perform(node, parents, cfg, text, generate):
             if not functions or (tool=="tests" and not any(n.startswith("test") for n in functions)):
                 raise ValueError("Missing required Python function or test case.")
             return {"content":output,"check":"Syntax only · untested"}
+        output = guard.clean_output(output,[x["link"] for x in evidence])
         if tool=="synthesize" and not evidence:
             raise ValueError("No passages available to support an answer.")
         if evidence:

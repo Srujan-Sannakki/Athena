@@ -1,12 +1,13 @@
 """Save, approve, and execute versioned CSV runs in a local database."""
 
 import argparse
-from contextlib import closing
 import csv
 from hashlib import sha256
 import json
 from pathlib import Path
-import sqlite3
+import os
+import psycopg
+from studio import storage
 import sys
 import time
 from uuid import uuid4
@@ -16,13 +17,13 @@ from athena import calculate, format_amount, read_input, read_rows, verify
 
 
 POLICIES = ("exclude", "reject")
-DB_CLOCK = "(julianday('now') - 2440587.5) * 86400.0"
+DB_CLOCK = "EXTRACT(EPOCH FROM clock_timestamp())"
 DEFAULT_LEASE_SECONDS = 30
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
     input_name TEXT NOT NULL,
-    input_bytes BLOB NOT NULL,
+    input_bytes BYTEA NOT NULL,
     input_sha256 TEXT NOT NULL,
     current_version INTEGER NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('awaiting_approval', 'approved', 'verified', 'needs_review')),
@@ -32,7 +33,7 @@ CREATE TABLE IF NOT EXISTS plans (
     run_id TEXT NOT NULL REFERENCES runs(id),
     version INTEGER NOT NULL,
     blank_policy TEXT NOT NULL CHECK (blank_policy IN ('exclude', 'reject')),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP::text),
     approved_at TEXT,
     PRIMARY KEY (run_id, version)
 );
@@ -44,10 +45,22 @@ CREATE TABLE IF NOT EXISTS requests (
 CREATE TABLE IF NOT EXISTS leases (
     run_id TEXT PRIMARY KEY REFERENCES runs(id),
     token TEXT NOT NULL,
-    expires_at REAL NOT NULL,
+    expires_at DOUBLE PRECISION NOT NULL,
     attempts INTEGER NOT NULL
 );
 """
+
+
+def schema_name():
+    return os.getenv("ATHENA_LEGACY_SCHEMA", "athena_legacy")
+
+
+def db(*, read=False):
+    return storage.transaction(read=read, schema=schema_name())
+
+
+def init():
+    storage.initialize(SCHEMA, schema=schema_name())
 
 
 def submit(connection, path: Path) -> str:
@@ -77,14 +90,14 @@ def submit_bytes(connection, name: str, raw: bytes, goal=None, request_key=None)
     return run_id
 
 
-def require_current_review(run: sqlite3.Row, version: int) -> None:
+def require_current_review(run: dict, version: int) -> None:
     if version != run["current_version"]:
         raise ValueError(f"Plan {version} is stale. Current version: {run['current_version']}.")
     if run["state"] != "awaiting_approval":
         raise ValueError(f"The run is already {run['state']}.")
 
 
-def revise(connection, run: sqlite3.Row, version: int, blank_policy: str) -> None:
+def revise(connection, run: dict, version: int, blank_policy: str) -> None:
     require_current_review(run, version)
     connection.execute(
         "INSERT INTO plans (run_id, version, blank_policy) VALUES (?, ?, ?)",
@@ -93,26 +106,25 @@ def revise(connection, run: sqlite3.Row, version: int, blank_policy: str) -> Non
     connection.execute("UPDATE runs SET current_version = ? WHERE id = ?", (version + 1, run["id"]))
 
 
-def approve(connection, run: sqlite3.Row, version: int) -> None:
+def approve(connection, run: dict, version: int) -> None:
     require_current_review(run, version)
     connection.execute(
-        """UPDATE plans SET approved_at = CURRENT_TIMESTAMP
+        """UPDATE plans SET approved_at = CURRENT_TIMESTAMP::text
            WHERE run_id = ? AND version = ?""",
         (run["id"], version),
     )
     connection.execute("UPDATE runs SET state = 'approved' WHERE id = ?", (run["id"],))
 
 
-def claim(connection, run_id: str | None, lease_seconds: int) -> sqlite3.Row | None:
+def claim(run_id: str | None, lease_seconds: int) -> dict | None:
     token = uuid4().hex
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with db() as connection:
         candidate = connection.execute(
             f"""SELECT r.id FROM runs r
                 JOIN plans p ON p.run_id = r.id AND p.version = r.current_version
                 LEFT JOIN leases l ON l.run_id = r.id
                 WHERE r.state = 'approved' AND p.approved_at IS NOT NULL
-                  AND (? IS NULL OR r.id = ?)
+                  AND (?::text IS NULL OR r.id = ?)
                   AND (l.run_id IS NULL OR l.expires_at <= {DB_CLOCK})
                 ORDER BY p.approved_at, r.id LIMIT 1""",
             (run_id, run_id),
@@ -134,7 +146,7 @@ def claim(connection, run_id: str | None, lease_seconds: int) -> sqlite3.Row | N
         ).fetchone()
 
 
-def evaluate(run: sqlite3.Row) -> tuple[str, dict]:
+def evaluate(run: dict) -> tuple[str, dict]:
     raw = run["input_bytes"]
     if sha256(raw).hexdigest() != run["input_sha256"]:
         return "needs_review", {"failures": ["The saved input failed its integrity check."]}
@@ -159,9 +171,8 @@ def evaluate(run: sqlite3.Row) -> tuple[str, dict]:
     }
 
 
-def publish(connection, run: sqlite3.Row, state: str, outcome: dict) -> bool:
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+def publish(run: dict, state: str, outcome: dict) -> bool:
+    with db() as connection:
         accepted = connection.execute(
             f"""UPDATE runs SET state = ?, outcome = ?
                 WHERE id = ? AND current_version = ? AND state = 'approved'
@@ -204,7 +215,6 @@ def describe(connection, run_id: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Save and review Athena runs across terminal sessions.")
-    parser.add_argument("--db", type=Path, default=Path(".athena.sqlite3"), help="local run database")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("submit", help="save a CSV and propose plan version 1").add_argument(
         "input", type=Path,
@@ -229,54 +239,48 @@ def main() -> int:
         worker.error("--lease-seconds must be positive")
 
     try:
-        with closing(sqlite3.connect(args.db)) as connection:
-            connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA foreign_keys = ON")
-            connection.executescript(SCHEMA)
-            if args.command in {"execute", "worker"}:
-                run_id = args.run_id if args.command == "execute" else None
-                lease_seconds = args.lease_seconds if args.command == "worker" else DEFAULT_LEASE_SECONDS
-                if args.command == "worker" and args.watch:
-                    while True:
-                        pending = claim(connection, None, lease_seconds)
-                        if pending is None:
-                            time.sleep(0.5)
-                            continue
-                        state, outcome = evaluate(pending)
-                        accepted = publish(connection, pending, state, outcome)
-                        print(f"{pending['id']}: {state if accepted else 'claim expired'}", flush=True)
-                run = claim(connection, run_id, lease_seconds)
-                if run is None:
-                    if run_id is not None:
-                        raise ValueError("This run has no available approved work. Use show to inspect it.")
-                    print("No approved work is ready.")
-                    return 0
-                run_id = run["id"]
-                state, outcome = evaluate(run)
-                if not publish(connection, run, state, outcome):
-                    raise ValueError("The worker lost its claim before publishing. Use show to inspect the run.")
-                with connection:
-                    connection.execute("BEGIN")
-                    details = describe(connection, run_id)
-            else:
-                with connection:
-                    # Serialize review actions so revising and approving cannot race.
-                    connection.execute("BEGIN" if args.command == "show" else "BEGIN IMMEDIATE")
-                    if args.command == "submit":
-                        run_id = submit(connection, args.input)
-                    else:
-                        run_id = args.run_id
-                        run = connection.execute(
-                            "SELECT id, current_version, state FROM runs WHERE id = ?", (run_id,),
-                        ).fetchone()
-                        if run is None:
-                            raise ValueError(f"Unknown run: {run_id}.")
-                        if args.command == "revise":
-                            revise(connection, run, args.version, args.blanks)
-                        elif args.command == "approve":
-                            approve(connection, run, args.version)
-                    details = describe(connection, run_id)
-    except (OSError, ValueError, csv.Error, sqlite3.Error) as error:
+        init()
+        if args.command in {"execute", "worker"}:
+            run_id = args.run_id if args.command == "execute" else None
+            lease_seconds = args.lease_seconds if args.command == "worker" else DEFAULT_LEASE_SECONDS
+            if args.command == "worker" and args.watch:
+                while True:
+                    pending = claim(None, lease_seconds)
+                    if pending is None:
+                        time.sleep(0.5)
+                        continue
+                    state, outcome = evaluate(pending)
+                    accepted = publish(pending, state, outcome)
+                    print(f"{pending['id']}: {state if accepted else 'claim expired'}", flush=True)
+            run = claim(run_id, lease_seconds)
+            if run is None:
+                if run_id is not None:
+                    raise ValueError("This run has no available approved work. Use show to inspect it.")
+                print("No approved work is ready.")
+                return 0
+            run_id = run["id"]
+            state, outcome = evaluate(run)
+            if not publish(run, state, outcome):
+                raise ValueError("The worker lost its claim before publishing. Use show to inspect the run.")
+            with db(read=True) as connection:
+                details = describe(connection, run_id)
+        else:
+            with db(read=args.command == "show") as connection:
+                if args.command == "submit":
+                    run_id = submit(connection, args.input)
+                else:
+                    run_id = args.run_id
+                    run = connection.execute(
+                        "SELECT id, current_version, state FROM runs WHERE id = ?", (run_id,),
+                    ).fetchone()
+                    if run is None:
+                        raise ValueError(f"Unknown run: {run_id}.")
+                    if args.command == "revise":
+                        revise(connection, run, args.version, args.blanks)
+                    elif args.command == "approve":
+                        approve(connection, run, args.version)
+                details = describe(connection, run_id)
+    except (OSError, ValueError, csv.Error, psycopg.Error, RuntimeError) as error:
         print(f"Athena: {error}", file=sys.stderr)
         return 1
 

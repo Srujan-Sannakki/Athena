@@ -14,21 +14,26 @@ function button(label,fn,cls){const b=el("button",label,cls);b.onclick=()=>act(f
 async function call(path,data){
   const r=await fetch(api+path,data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-Athena-Request":"1"},body:JSON.stringify(data)});
   if(r.status===401 && catalog?.signed){location.reload();throw Error("Sign in again.")}
-  const x=await r.json();
-  if(!r.ok)throw Error(x.detail||"Request failed");
+  let x;
+  try{x=await r.json()}catch{if(r.ok)throw Error("Invalid server response. Refresh and try again.");x={}}
+  if(!r.ok){
+    const detail=typeof x.detail==="string"?x.detail:r.status===503?"Studio is temporarily unavailable. Try again shortly.":"Request failed.";
+    const ref=r.headers.get("X-Request-ID");
+    throw Error(detail+(r.status>=500&&ref?" Reference: "+ref:""));
+  }
   return x
 }
 function view(id){
   $("questionCard").hidden=true;
   sidebar(false);
-  $("pageTitle").textContent={commandCenter:"Command center",agentDirectory:"Agent directory",create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue"}[id];
-  for(const [nav,page] of [["command","commandCenter"],["directory","agentDirectory"],["new","create"],["inbox","queue"],["library","saved"]]){
+  $("pageTitle").textContent={commandCenter:"Command center",agentDirectory:"Agent directory",create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue",profilePage:"Profile settings"}[id];
+  for(const [nav,page] of [["command","commandCenter"],["directory","agentDirectory"],["new","create"],["inbox","queue"],["library","saved"],["profileSettings","profilePage"]]){
     const active=id===page||(nav==="new"&&id==="editor");$(nav).classList.toggle("active",active);
     if(active)$(nav).setAttribute("aria-current","page");else $(nav).removeAttribute("aria-current");
   }
   if(id!=="detail"){$("runs").querySelector(".active")?.classList.remove("active");sidebarFingerprint=""}
-  for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue"])$(k).hidden=k!==id}
-function start(){$("questionCard").hidden=true;planningDraft=null;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
+  for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue","profilePage"])$(k).hidden=k!==id}
+function start(){$("questionCard").hidden=true;planningDraft=null;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("useMemory").checked=false;$("keepMemory").checked=false;$("bestModel").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
 function money(n){return n<0?"Cost unknown":"₹"+(n/100).toFixed(2)}
 function inspect(title,data){$("inspectTitle").textContent=title;$("contents").textContent=typeof data==="string"?data:JSON.stringify(data,null,2);$("inspect").showModal()}
 on("print",()=>window.print());
@@ -109,6 +114,8 @@ function fields(){
   for(const k of ["calls","seconds","agents","money"])cfg[k]=Math.round(Number($(k).value)*(k==="money"?100:1));
   cfg.sources=$("sourceLines").value.split("\n").map(line=>line.trim()).filter(Boolean);
   cfg.evidenceOnly=$("evidenceOnly").checked;
+  cfg.memory=$("useMemory").checked?"auto":null;cfg.remember=$("keepMemory").checked;cfg.selection=$("bestModel").checked?"auto":"";
+  cfg.verify=$("verify").checked;cfg.replan=$("replan").checked;cfg.corrections=Number($("corrections").value);
   if(cfg.evidenceOnly){
     if(source)throw Error("Evidence-only web research does not use uploaded files.");
     cfg.flow="research"
@@ -119,12 +126,84 @@ function fields(){
 }
 function loadFields(cfg){
   for(const k of ["goal","name","provider","unit","calls","seconds","agents"])if(cfg[k]!=null)$(k).value=cfg[k];
-  providerInfo();$("multiProvider").checked=(cfg.modelProviders||[]).length>1;$("economy").checked=!!cfg.economy;$("checks").value=(cfg.checks||[]).join("\n");$("money").value=cfg.money/100;
+  providerInfo();$("multiProvider").checked=(cfg.modelProviders||[]).length>1;$("economy").checked=!!cfg.economy;$("useMemory").checked=false;$("keepMemory").checked=!!cfg.remember;$("bestModel").checked=cfg.selection==="auto";$("verify").checked=!!cfg.verify;$("replan").checked=!!cfg.replan;$("corrections").value=String(cfg.corrections||0);$("checks").value=(cfg.checks||[]).join("\n");$("money").value=cfg.money/100;
   for(const x of $("tools").querySelectorAll("input"))x.checked=cfg.allowed.includes(x.value)
+}
+function showSelection(target,reasons){
+  const found=Object.entries(reasons||{});if(!found.length)return;
+  const box=el("div",null,"card");box.append(el("b","Models chosen from measured results"),...found.map(([i,why])=>el("small","Task "+(Number(i)+1)+": "+why)));target.append(box)
+}
+function showRecalled(x){
+  const box=$("recalled"),items=x.config.memories||[];box.hidden=!items.length;box.replaceChildren();if(!items.length)return;
+  box.append(el("b","Workspace memory used by this team"),el("small","Shared with every model in this run. Check that it is still correct."));
+  for(const m of items){
+    const line=el("div",null,"memory-item");
+    line.append(el("b",m.title),el("small",m.origin+(m.private?" · Private, local models only":"")),el("p",m.text));
+    if(x.state==="pending")line.append(button("Leave out",()=>change("revise",{changes:{plan:x.plan,memory:items.filter(o=>o.id!==m.id).map(o=>o.id)}})));
+    box.append(line)
+  }
+}
+function drawMemory(items,empty){
+  $("memoryList").replaceChildren(...items.map(m=>{
+    const line=el("div",null,"memory-item");
+    const facts=[m.kind==="note"?"Note":"From a run",m.confidence,m.private?"Private":"",m.expires?"Kept until "+new Date(m.expires*1000).toLocaleDateString():"",m.similarity?"Similarity "+Math.round(m.similarity*100)+"%":""];
+    line.append(el("b",m.title),el("small",facts.filter(Boolean).join(" · ")),el("p",m.text));
+    const actions=el("div",null,"row");
+    if(m.job&&home.runs.some(r=>r.id===m.job))actions.append(button("Open run",()=>openRun(m.job)));
+    actions.append(button("Forget",async()=>{if(!confirm("Forget this memory? Runs that already used it keep their copy."))return;await call("memory_forget",{id:m.id});await showMemory()},"danger"));
+    line.append(actions);return line
+  }));
+  if(!items.length)$("memoryList").append(el("p",empty))
+}
+async function showMemory(){
+  const x=await call("memory_list",{});
+  $("memoryStatus").textContent=x.total?x.total+" memories · "+(x.indexed===x.total?"Semantic search ready":x.indexed+" indexed for semantic search. The rest are found by keyword. For full semantic search, run: ollama pull "+x.model)+" · "+x.engine:"Results you choose to remember and notes you add appear here. Run results are kept for "+x.days+" days.";
+  drawMemory(x.items,"No memories yet.")
+}
+on("memoryAll",showMemory);
+on("memorySearch",async()=>{
+  if(!$("memoryQuery").value.trim())return showMemory();
+  const x=await call("memory_search",{query:$("memoryQuery").value});
+  drawMemory(x.results,"Nothing relevant found"+(x.mode==="keyword only"?" by keyword. Semantic search needs the local embedding model.":"."))
+});
+on("memorySave",async()=>{
+  await call("memory_save",{title:$("memoryTitle").value,text:$("memoryText").value,private:$("memoryPrivate").checked});
+  $("memoryTitle").value=$("memoryText").value="";$("memoryPrivate").checked=false;await showMemory()
+});
+function drawUsage(){
+  const u=home.usage,box=$("usage");box.replaceChildren();
+  if(!u?.calls)return box.append(el("p","Model calls made this month appear here."));
+  box.append(el("p",u.calls+" calls · "+u.tokens.toLocaleString()+" tokens · "+money(u.cost)+(home.policy.month_money!==null?" of "+money(home.policy.month_money):"")+" · Month starts on the 1st, UTC"));
+  for(const m of u.models)box.append(el("p",m.provider+" ("+m.model+") · "+m.calls+" calls · "+m.input.toLocaleString()+" in / "+m.output.toLocaleString()+" out · "+money(m.cost)+(m.unpriced?" · "+m.unpriced+" counted at their reservation":"")+(m.failed?" · "+m.failed+" failed":"")))
+}
+function drawRules(){
+  $("rules").hidden=home.role!=="admin";if($("rules").hidden)return;
+  const p=home.policy;
+  $("ruleTools").replaceChildren(...Object.entries(catalog.tools).map(([id,info])=>{
+    const label=el("label",info[0]+" · "+id),s=el("select");s.dataset.tool=id;
+    for(const [v,t] of [["allow","Allow"],["ask","Ask"],["block","Block"]])s.add(new Option(t,v));
+    s.value=p.tools[id]||"allow";label.append(s);return label
+  }));
+  $("ruleAllow").value=p.allow.join("\n");$("ruleDeny").value=p.deny.join("\n");
+  $("ruleMoney").value=p.month_money===null?"":p.month_money/100;$("ruleTokens").value=p.month_tokens??""
+}
+on("ruleSave",async()=>{
+  const lines=id=>$(id).value.split("\n").map(s=>s.trim()).filter(Boolean),whole=(id,by)=>$(id).value===""?null:Math.round(Number($(id).value)*by);
+  await call("policy_save",{tools:{...home.policy.tools,...Object.fromEntries([...$("ruleTools").querySelectorAll("select")].map(s=>[s.dataset.tool,s.value]))},
+    allow:lines("ruleAllow"),deny:lines("ruleDeny"),month_money:whole("ruleMoney",100),month_tokens:whole("ruleTokens",1)});
+  await refresh();drawRules();$("ruleSave").textContent="Rules saved";setTimeout(()=>$("ruleSave").textContent="Save rules",2000)
+});
+function drawPerformance(){
+  const rows=home.performance||[];
+  $("performance").replaceChildren(...rows.map(p=>el("p",(catalog.tools[p.tool]?.[0]||p.tool)+" · "+p.provider+" ("+p.model+") · score "+Math.round(p.score*100)+" · "+p.done+"/"+p.runs+" accepted"+(p.rejected?" · "+p.rejected+" failed checks":"")+" · "+p.seconds+"s · rating "+(p.rating??"—")+(p.enough?"":" · too few runs to guide selection"))));
+  if(!rows.length)$("performance").append(el("p","Results appear after model tasks run. Use Compare models to test several on one task, then rate each draft."))
 }
 function showEstimate(target,estimate){
   const box=el("div",null,"card");
   box.append(el("b",estimate.summary),el("p","Planned reservation "+money(estimate.cost)+" · Estimates assume no retries."));
+  if(estimate.corrections)box.append(el("p","Up to "+estimate.corrections+" automatic correction"+(estimate.corrections===1?"":"s")+" may use more calls, within your limit."));
+  const found=Object.entries(estimate.sensitive||{});
+  if(found.length)box.append(el("p","Masked before any cloud model sees the objective or instructions: "+found.map(([k,n])=>n+" × "+k).join(", ")+". Other sensitive text may not be recognised.","danger"));
   estimate.tasks.forEach((task,i)=>box.append(el("small", (i+1)+". "+task.output+" · "+task.exposure+" · "+task.tokens+" tokens · "+task.seconds+" s")));
   if(!catalog.localReady&&estimate.tasks.some(t=>t.exposure.startsWith("Local ("))){
     box.append(el("p","Ollama model "+catalog.models.Local+" was unavailable at sign-in. Start the model before approval or use evidence-only research.","danger"))
@@ -187,7 +266,7 @@ async function showPlanning(x){
     $("create").hidden=true;$("auto").parentElement.hidden=true;
     $("editorTitle").textContent=x.parent?"Review recovery proposal":"Review AI-selected team";
     $("submit").textContent=x.parent?"Create recovery branch":"Create run";
-    showEstimate($("estimate"),x.estimate);return
+    showEstimate($("estimate"),x.estimate);showSelection($("estimate"),x.selection);if(x.warning)$("estimate").append(el("p",x.warning,"danger"));return
   }
   if(x.status==="needs_input"){
     if(x.parent){current=await call("jobs/"+x.parent);view("detail");render()}else view("create");
@@ -205,12 +284,12 @@ async function requestAI(){
     catalog=await call("session");
     if(!catalog.localReady)throw Error("Local planning requires Ollama with "+catalog.models.Local+". Start it or restart Studio with --gemini.")
   }
-  if(!confirm("Allow the selected model to plan this objective? It receives your goal, source links, file column settings and tool descriptions, not file contents. Up to two planning calls may be reserved within your limit. Execution needs separate approval."))return;
+  if(!confirm("Allow the selected model to plan this objective? It receives your goal, source links, file column settings, tool descriptions and matching workspace memory, not file contents or private memory. Up to two planning calls may be reserved within your limit. Execution needs separate approval."))return;
   if(sessionStorage.getItem(planningKey)&&!confirm("Replace the saved planning session? Its earlier model reservations are not refunded."))return;
   if(sessionStorage.getItem(planningKey)){try{await call("plan_abandon",{session:sessionStorage.getItem(planningKey)})}catch{}sessionStorage.removeItem(planningKey)}
   await showPlanning(await call("plan",cfg))
 }
-on("preview",async()=>{receipt=null;planningDraft=null;if($("flow").value==="manual")return editPlan([]);const cfg=fields();if(cfg.flow==="auto")return requestAI();const x=await call("preview",cfg);editPlan(x.plan);showEstimate($("estimate"),x.estimate)});
+on("preview",async()=>{receipt=null;planningDraft=null;if($("flow").value==="manual")return editPlan([]);const cfg=fields();if(cfg.flow==="auto")return requestAI();const x=await call("preview",cfg);editPlan(x.plan);showEstimate($("estimate"),x.estimate);showSelection($("estimate"),x.selection)});
 on("planner",requestAI);
 async function resumePlanning(parent=null){
   const available=(await call("plan_list",{})).filter(x=>!parent||x.parent===parent);
@@ -274,7 +353,8 @@ function render(){
     ["Tasks",done+" / "+x.tasks.length,active+" running"],
     ["Model calls",x.calls+" / "+c.calls,"Call limit"],
     ["Reserved budget",money(x.spent),"Limit "+money(c.money)],
-    ["Reported tokens",tokenReports.length?tokens.toLocaleString():"—",tokenReports.length+" tasks reported"]
+    x.ledger?.calls?["Tokens in / out",x.ledger.input.toLocaleString()+" / "+x.ledger.output.toLocaleString(),(x.ledger.actual===null?"Cost unknown: set token prices":"Known cost "+money(x.ledger.actual))+(x.ledger.actual!==null&&x.ledger.unpriced?" · "+x.ledger.unpriced+" calls unpriced":"")]:
+      ["Reported tokens",tokenReports.length?tokens.toLocaleString():"—",tokenReports.length+" tasks reported"]
   ]){
     const box=el("div",null,"detail-metric");box.append(el("small",label),el("strong",value),el("small",sub));stats.append(box)
   }
@@ -301,7 +381,7 @@ function render(){
   if(x.state==="paused")buttons.append(button("Resume",()=>change("resume")));
   if(["pending","running","ready","paused"].includes(x.state))buttons.append(button("Cancel",()=>change("cancel"),"danger"));
   buttons.append(button("Branch",()=>editPlan(x.plan,"branch")),button("Rerun",()=>change("branch",{changes:{plan:x.plan},fresh:true})),button("Delete",()=>{if(confirm("Permanently remove this run and its files?"))return change("delete")},"danger"));
-  showEstimate($("overview"),x.estimate);
+  showEstimate($("overview"),x.estimate);showRecalled(x);
   $("overview").prepend(el("p",[c.name,c.group,c.amount,c.unit].filter(Boolean).join(" · ")));
   drawGraph(x);
   $("graph").replaceChildren();
@@ -313,6 +393,7 @@ function render(){
     box.append(el("small","Attempts "+t.attempt+" · Reserved "+money(t.reserved)+" · Tokens "+(t.usage.total??"—")+(t.confidence?" · "+t.confidence:"")));
     const actions=el("div",null,"row");
     actions.append(button("Why this task?",()=>inspect(n.role,x.estimate.tasks[i].reason+"\n"+x.estimate.tasks[i].exposure)),button("Inspect",async()=>inspect(n.role,{task:n,record:t,output:t.state==="done"?await call("jobs/"+x.id+"/tasks/"+i):null})));
+    if(finished&&x.estimate.tasks[i].provider)actions.append(button("Rate this output",()=>{const rating=Number(prompt("Rating from 1 to 5. Used to compare models."));if(rating)return change("rate",{rating,task:i})}));
     if(t.state==="done")actions.append(button("Rerun from here",()=>change("branch",{changes:{plan:x.plan},rerun:i})));
     box.append(actions);$("graph").append(box)
   });
@@ -335,11 +416,13 @@ function render(){
     const reason=failed?.error||x.events.at(-1)?.info||"Review this run.";
     const limits=el("div",null,"grid"),callLimit=input("Total call limit",c.calls,()=>{}),budget=input("Total budget (₹)",c.money/100,()=>{}),duration=input("New execution time (seconds)",c.seconds,()=>{}),answer=input("Clarification or recovery instruction","",()=>{},true);
     limits.append(callLimit,budget,duration);
+    const reviewed=failed&&x.plan[failed.idx].tool==="review"&&failed.error?.startsWith("Review found:")&&["admin","approver"].includes(home.role);
     resolution.replaceChildren(el("b","Your input is needed"),el("p",reason),el("small","Propose a revised team with the remaining budget. Completed compatible checkpoints are reused; the new branch needs approval."),limits,answer,
       button("Propose AI recovery",async()=>{
         if(!confirm("Send the goal, original plan and task status to the planning model? File contents stay local. Previous reservations count toward the new total."))return;
         await showPlanning(await call("recover_plan",{id:x.id,version:x.version,calls:Number(callLimit.lastChild.value),money:Math.round(Number(budget.lastChild.value)*100),seconds:Number(duration.lastChild.value),answer:answer.lastChild.value}))
-      },"primary"),button("Resolve in editor",()=>{planningDraft=null;editPlan(x.plan,"branch")}),button("Resume saved proposal",()=>resumePlanning(x.id)))
+      },"primary"),button("Resolve in editor",()=>{planningDraft=null;editPlan(x.plan,"branch")}),button("Resume saved proposal",()=>resumePlanning(x.id)));
+    if(reviewed)resolution.append(button("Read the draft",async()=>{const i=x.plan[failed.idx].inputs[0];inspect("Rejected draft",(await call("jobs/"+x.id+"/tasks/"+i)).content)}),button("Accept draft anyway",()=>{if(confirm("Accept this draft although the reviewer found problems?"))return change("accept")},"danger"));
   }
   const delivery=$("delivery");delivery.replaceChildren();
   if(finished){
@@ -413,6 +496,15 @@ on("remember",()=>{const prefs=home.stored.filter(s=>s.kind==="memory");if(!pref
 async function library(){
   current=null;await refresh();view("saved");window.scrollTo(0,0);
   $("shelf").replaceChildren();$("gallery").replaceChildren();
+  $("marketplace").replaceChildren(...(home.marketplace||[]).map(kit=>{
+    const card=el("div",null,"card");
+    card.append(el("small",kit.kind==="tool"?"Standalone tool":"Agent team"),el("b",kit.name),el("p",kit.description),el("small",kit.tools.join(" · ")),button("Install template",async()=>{
+      await call("marketplace_install",{kit:kit.id});await library()
+    }));
+    const install=card.querySelector("button");install.disabled=home.role!=="admin"||home.stored.some(x=>x.kind==="template"&&x.name===kit.name);
+    if(home.stored.some(x=>x.kind==="template"&&x.name===kit.name))install.textContent="Installed";
+    return card
+  }));
   $("gallery").append(...starters.map(starter));
   for(const item of home.stored){
     const value=JSON.parse(item.data),line=el("div",null,"row");line.append(el("b",item.name),el("small",item.kind));
@@ -420,15 +512,78 @@ async function library(){
       line.append(button("Create webhook",async()=>{
         if(!confirm("Replace any webhook token for this template?"))return;
         const r=await call("trigger",{name:item.name});
-        inspect("Webhook · copy the token once","POST "+location.origin+api+"hook\nX-Athena-Request: 1\nAuthorization: Bearer "+r.token+"\nBody: UTF-8 source text. Approval required.")
+        inspect("Webhook · copy the token once","POST "+location.origin+api+"hook\nX-Athena-Request: 1\nAuthorization: Bearer "+r.token+"\nIdempotency-Key: unique-event-id (optional; reuse for retries)\nBody: UTF-8 source text. Approval required.")
       }),button("Revoke webhook",()=>call("trigger",{name:item.name,revoke:true})))
     }
-    line.append(button("Open",()=>{if(item.kind==="memory"){$("prefName").value=item.name;$("pref").value=value}else{start();clearSource();loadFields(value);editPlan(value.plan)}}),
+    line.append(button("Open",()=>{if(item.kind==="memory"){$("prefName").value=item.name;$("pref").value=value}else{start();clearSource();loadFields(value);if(value.flow)$("flow").value=value.flow;editPlan(value.plan)}}),
       button("Delete",async()=>{await call("save",{kind:item.kind,name:item.name});await library()}));$("shelf").append(line)
   }
+  drawPerformance();drawUsage();drawRules();await showMemory();
   $("trends").replaceChildren(...home.trends.map(t=>el("p",t.name+" · "+t.finished+"/"+t.runs+" finished · average "+money(t.cost)+" reserved · "+t.calls+" calls · rating "+(t.rating??"—"))));
   $("scores").replaceChildren(...home.scores.map(s=>el("p",s.tool+" · "+s.successes+"/"+s.attempts+" completed · "+s.retries+" retried · "+(s.seconds??"—")+"s · rating "+(s.rating??"—"))))
 }
+function renderProfileSettings(session){
+  const identity=session.identity||{};
+  $("profileAvatar").textContent=session.email?.[0].toUpperCase()||"A";
+  $("profileEmail").textContent=session.email||"Team workspace";
+  $("profileRole").textContent=session.team?"Managed workspace":"Personal account";
+  $("profileManaged").hidden=!session.team;
+  $("profilePersonal").hidden=!!session.team;
+  $("profileStatus").hidden=!!session.team;
+  $("profileStatus").textContent=identity.verified?"Verified":"Not verified";
+  $("profileStatus").dataset.verified=String(!!identity.verified);
+  $("profileEmailState").textContent=identity.verified?"Your email address is verified.":identity.mail?"Verify your email to enable password recovery and email notifications.":"Email delivery is not configured.";
+  $("profileEmailVerify").hidden=!identity.mail||!!identity.verified;
+  $("profileGoogleState").textContent=identity.googleLinked?"Your Google account is linked.":identity.google?"Link Google to sign in to this account.":"Google sign-in is not configured.";
+  $("profileGoogleLink").hidden=!identity.google||!!identity.googleLinked;
+  $("profileNotificationToggle").disabled=!identity.mail||!identity.verified;
+  $("profileNotificationToggle").setAttribute("aria-checked",String(!!identity.notifications));
+  $("profileNotificationLabel").textContent=identity.notifications?"On":"Off";
+  $("profileNotificationState").textContent=!identity.mail?"Email delivery is not configured.":!identity.verified?"Verify your email first.":"Receive an email when a run finishes or needs attention.";
+  $("profileDelete").onclick=()=>openDeleteAccount(identity);
+  $("profileNotificationToggle").onclick=()=>act(async()=>{
+    $("profileNotificationToggle").disabled=true;
+    try{await call("notification_settings",{enabled:!identity.notifications});renderProfileSettings(await call("session"))}
+    catch(err){$("profileNotificationToggle").disabled=!identity.mail||!identity.verified;throw err}
+  });
+}
+async function openProfileSettings(){
+  const session=await call("session");
+  if(!session.signed||session.identity?.verificationRequired){location.reload();return}
+  current=null;renderProfileSettings(session);view("profilePage");window.scrollTo(0,0);$("profilePageTitle").focus({preventScroll:true})
+}
+on("profileSettings",openProfileSettings);
+$("profileEmailVerify").onclick=()=>{$("verifyEmailCode").value="";$("verifyEmailMessage").textContent="";$("verifyEmailDialog").showModal()};
+$("profileGoogleLink").onclick=()=>$("googleLinkDialog").showModal();
+$("googleLinkForm").onsubmit=async event=>{
+  event.preventDefault();
+  const password=$("googleLinkPassword").value;$("googleLinkPassword").value="";
+  $("googleLinkDialog").close();
+  await act(async()=>{const result=await call("auth/google",{link:true,password});location.assign(result.url)})
+};
+$("googleLinkCancel").onclick=()=>{$("googleLinkPassword").value="";$("googleLinkDialog").close()};
+bindVerification($("verifyEmailForm"),$("verifyEmailCode"),$("verifyEmailSubmit"),$("verifyEmailSend"),$("verifyEmailMessage"),changeAccount);
+$("verifyEmailCancel").onclick=()=>{$("verifyEmailCode").value="";$("verifyEmailDialog").close()};
+function deleteAccountBusy(active){
+  for(const id of ["deleteAccountSubmit","deleteAccountGoogle","deleteAccountCancel"])$(id).disabled=active;
+}
+$("deleteAccountForm").onsubmit=async event=>{
+  event.preventDefault();deleteAccountBusy(true);
+  $("deleteAccountMessage").textContent="";
+  try{
+    await call("auth/delete",{confirmation:$("deleteAccountConfirmation").value,password:$("deleteAccountPassword").value});
+    $("deleteAccountPassword").value="";changeAccount();
+  }catch(err){$("deleteAccountPassword").value="";$("deleteAccountMessage").textContent=err.message;deleteAccountBusy(false)}
+};
+$("deleteAccountGoogle").onclick=async()=>{
+  if(!$("deleteAccountConfirmation").reportValidity())return;
+  deleteAccountBusy(true);$("deleteAccountMessage").textContent="";
+  try{const result=await call("auth/google",{delete:true,confirmation:$("deleteAccountConfirmation").value});location.assign(result.url)}
+  catch(err){$("deleteAccountMessage").textContent=err.message;deleteAccountBusy(false)}
+};
+$("deleteAccountCancel").onclick=()=>{$("deleteAccountPassword").value="";$("deleteAccountDialog").close()};
+$("deleteAccountDialog").oncancel=event=>{if($("deleteAccountSubmit").disabled)event.preventDefault()};
+$("deleteAccountDialog").onclose=()=>{$("deleteAccountPassword").value="";$("deleteAccountConfirmation").value=""};
 on("store",async()=>{await call("save",{kind:"memory",name:$("prefName").value,value:$("pref").value});await library()});
 on("library",library);
 function providerInfo(){
@@ -439,13 +594,16 @@ function providerInfo(){
 }
 initInterface();initCommand();
 act(async()=>{
+  if(redeemScreen())return;
   try{catalog=await call("session")}catch{
     loginScreen({},true);return
   }
   if(!catalog.signed){
     $("recover").hidden=catalog.team;
-    return loginScreen(catalog)
+    return welcomeScreen(catalog)
   }
+  clearWelcomeRoute();
+  if(catalog.identity?.verificationRequired)return verificationScreen(catalog);
   document.querySelector(".online").textContent=catalog.database||"Local workspace";
   $("workspace").hidden=false;notifyLabel();
   $("accountName").textContent=catalog.email||"Team workspace";

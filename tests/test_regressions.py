@@ -1,4 +1,4 @@
-"""Focused regressions reproduced against SQLite and PostgreSQL."""
+"""Focused regressions against PostgreSQL."""
 import os
 from pathlib import Path
 import tempfile
@@ -8,13 +8,12 @@ from unittest.mock import patch
 
 from studio import engine, models, tools
 from studio.api import update, snapshot
+from tests.test_storage import isolated_postgres
 
 
 class RegressionTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, ATHENA_DATABASE_URL=""))
-        temp = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.object(engine, "DB", Path(temp) / "studio.sqlite3"))
+        self.enterContext(isolated_postgres())
         engine.init()
 
     def create(self, **changes):
@@ -211,14 +210,6 @@ class RegressionTests(unittest.TestCase):
         self.assertIn("Review: Inferred",result["files"]["actions.md"])
         self.assertNotIn(lines[3],result["files"]["actions.md"])
 
-
-if os.getenv("ATHENA_TEST_DATABASE_URL"):
-    from tests.test_storage import isolated_postgres
-
-    class PostgresRegressionTests(RegressionTests):
-        def setUp(self):
-            self.enterContext(isolated_postgres(os.environ["ATHENA_TEST_DATABASE_URL"]))
-            engine.init()
 
 class LoginArtworkTests(unittest.TestCase):
     def test_login_scene_edges_and_constellation(self):
