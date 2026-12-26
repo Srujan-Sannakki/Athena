@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 from threading import BoundedSemaphore
-from time import time
+from time import sleep, time
 
 from fastapi import HTTPException
 from . import engine as e
@@ -12,6 +12,20 @@ from . import engine as e
 COOKIE = "athena_login"
 TTL = 86400
 MIN_PASSWORD_LENGTH = 6
+PRODUCTION_PASSWORD_LENGTH = 15
+LOGIN_PAIR_LIMIT = 8
+LOGIN_ADDRESS_LIMIT = 40
+LOGIN_EMAIL_SOFT_LIMIT = 100
+LOGIN_WINDOW = 300
+# Small offline blocklist of predictable values, in addition to the length limit.
+COMMON_PASSWORDS = frozenset({
+    "password", "password123", "passwordpassword", "password12345678",
+    "password123456789", "password1234567890", "123456789012345",
+    "1234567890123456", "12345678901234567890", "qwertyuiopasdfgh",
+    "qwertyuiopasdfghjkl", "qwerty1234567890", "iloveyouiloveyou",
+    "letmeinletmeinletmein", "adminadminadmin", "welcome123456789",
+    "correcthorsebatterystaple", "1q2w3e4r5t6y7u8i9o0p",
+})
 slots = BoundedSemaphore(2)
 
 
@@ -25,15 +39,27 @@ def password_hash(password, salt):
                               maxmem=64*1024*1024, dklen=32)
 
 
-def validate(email, password):
+def validate(email, password, *, existing=False):
     if not isinstance(email, str) or len(email)>254:
         raise HTTPException(422, "Enter a valid email address.")
     email = email.strip().lower()
     if not re.fullmatch(r"[a-z0-9_+.%'-]{1,64}@[a-z0-9-]+(?:[.][a-z0-9-]+)+", email):
         raise HTTPException(422, "Enter a valid email address.")
-    if not isinstance(password, str) or not MIN_PASSWORD_LENGTH<=len(password)<=256 or not password.strip():
-        raise HTTPException(422, f"Use a password of {MIN_PASSWORD_LENGTH} to 256 characters.")
+    minimum = 1 if existing else MIN_PASSWORD_LENGTH
+    if not isinstance(password, str) or not minimum<=len(password)<=256 or not password.strip():
+        raise HTTPException(422, f"Use a password of {minimum} to 256 characters.")
     return email
+
+
+def validate_new_password(email, password):
+    """Production policy applies only when creating a password, not verifying one."""
+    if os.getenv("ATHENA_PRODUCTION") != "1":
+        return
+    if len(password) < PRODUCTION_PASSWORD_LENGTH:
+        raise HTTPException(422, f"Use at least {PRODUCTION_PASSWORD_LENGTH} characters for a production account.")
+    folded = password.strip().casefold()
+    if folded in COMMON_PASSWORDS or folded == email.casefold() or re.fullmatch(r"(.{1,4})\1+", folded, re.S):
+        raise HTTPException(422, "Choose a less common, less predictable password.")
 
 
 def current(request):
@@ -71,6 +97,44 @@ def throttle(request,email):
             if c.execute("SELECT count(*) AS total FROM attempts WHERE key=?",(key,)).fetchone()["total"]>=limit:
                 raise HTTPException(429,"Too many attempts. Try again in five minutes.")
             c.execute("INSERT INTO attempts VALUES(?,?)",(key,now))
+
+
+def login_keys(request, email):
+    client = request.client.host if request.client else "local"
+    address = digest(client)
+    email_hash = digest(email)
+    return f"login:pair:{email_hash}:{address}", address, f"login:email:{email_hash}"
+
+
+def login_throttle(request, email):
+    """Reserve a pair/address attempt atomically; only global failures incur a delay.
+
+    The original email bucket belongs to other authentication actions. Do not
+    consume or clear it during password sign-in.
+    """
+    pair, address, global_email = login_keys(request, email)
+    with e.db() as c:
+        now = time()
+        c.execute("DELETE FROM attempts WHERE at<?", (now-LOGIN_WINDOW,))
+        c.execute("DELETE FROM logins WHERE expires<=?", (now,))
+        for key, limit in ((pair, LOGIN_PAIR_LIMIT), (address, LOGIN_ADDRESS_LIMIT)):
+            total = c.execute("SELECT count(*) AS total FROM attempts WHERE key=?", (key,)).fetchone()["total"]
+            if total >= limit:
+                raise HTTPException(429, "Too many attempts. Try again in five minutes.")
+        # Reserve before scrypt so parallel guesses cannot bypass the limits.
+        for key in (pair, address):
+            c.execute("INSERT INTO attempts VALUES(?,?)", (key, now))
+        failed = c.execute("SELECT count(*) AS total FROM attempts WHERE key=?", (global_email,)).fetchone()["total"]
+    # Sleep outside the transaction and password hashing semaphore. Global
+    # email pressure can slow verification but cannot prevent a correct login.
+    if failed >= LOGIN_EMAIL_SOFT_LIMIT:
+        sleep(min(2, 1 + (failed-LOGIN_EMAIL_SOFT_LIMIT)//LOGIN_EMAIL_SOFT_LIMIT))
+    return pair, global_email
+
+
+def record_login_failure(global_email):
+    with e.db() as c:
+        c.execute("INSERT INTO attempts VALUES(?,?)", (global_email, time()))
 
 
 def logout(request,response):
@@ -111,7 +175,9 @@ def purge(c, owner):
                   "orchestration_sessions", "schedules", "hooks", "library", "policies",
                   "switches", "jobs"):
         c.execute(f"DELETE FROM {table} WHERE owner=?", (owner,))
-    c.execute("DELETE FROM attempts WHERE key=?", (digest(account["email"]),))
+    email_hash = digest(account["email"])
+    c.execute("DELETE FROM attempts WHERE key=? OR key=? OR key LIKE ?",
+              (email_hash, f"login:email:{email_hash}", f"login:pair:{email_hash}:%"))
     c.execute("DELETE FROM accounts WHERE owner=?", (owner,))
 
 
@@ -136,19 +202,24 @@ def delete_account(request, response, data):
 
 def authenticate(request,response,action,data,background=None):
     from . import product, identity, limits
-    email = validate(data.get("email"),data.get("password"))
-    required = action=="register" and product.require_verification()
+    register = action=="register"
+    email = validate(data.get("email"),data.get("password"),existing=not register)
+    required = register and product.require_verification()
     if required and not product.mail_enabled():
         raise HTTPException(503,"Email registration is unavailable until verification email is configured. Use Google sign-in if available.")
-    throttle(request,email)
+    if register:
+        validate_new_password(email, data["password"])
+        throttle(request,email)
+    else:
+        pair, global_email = login_throttle(request, email)
     with e.db() as c:
         account = c.execute("SELECT * FROM accounts WHERE email=?",(email,)).fetchone()
     salt = account["salt"] if account else secrets.token_bytes(16)
     result = password_hash(data["password"],salt)
-    register = action=="register"
     if register and account:
         raise HTTPException(409,"Account unavailable. Try signing in.")
     if not register and (not account or not secrets.compare_digest(result,account["verifier"])):
+        record_login_failure(global_email)
         raise HTTPException(401,"Incorrect email or password.")
     owner = "user-"+secrets.token_hex(24) if register else account["owner"]
     token = secrets.token_hex(32)
@@ -171,7 +242,7 @@ def authenticate(request,response,action,data,background=None):
                 c.execute(f"UPDATE {table} SET owner=? WHERE owner=?",(owner,old))
         c.execute("DELETE FROM logins WHERE digest=?",(digest(request.cookies.get(COOKIE,"")),))
         c.execute("INSERT INTO logins VALUES(?,?,?)",(digest(token),owner,time()+TTL))
-        c.execute("DELETE FROM attempts WHERE key=?",(digest(email),))
+        c.execute("DELETE FROM attempts WHERE key=?",(digest(email) if register else pair,))
     response.set_cookie(COOKIE,token,httponly=True,secure=request.url.scheme=="https" or os.getenv("ATHENA_PRODUCTION")=="1",
                         samesite="strict",max_age=TTL)
     if register:
@@ -184,6 +255,7 @@ def authenticate(request,response,action,data,background=None):
 def reset(email,password):
     """Local operator recovery. Requires direct access to the Studio database."""
     email = validate(email,password)
+    validate_new_password(email,password)
     salt = secrets.token_bytes(16)
     verifier = password_hash(password,salt)
     with e.db() as c:

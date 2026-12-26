@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from studio import accounts, documents, engine, identity, limits, product
 from studio.local import app
@@ -72,6 +73,18 @@ class SecurityBoundaryTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "prohibited document type"):
                         documents.extract(filename, blob.getvalue())
 
+    def test_production_new_password_policy_is_not_a_login_policy(self):
+        email="qa@example.org"
+        with patch.dict(os.environ, ATHENA_PRODUCTION="1"):
+            for password in ("short6", "Password12345678", "aaaaaaaaaaaaaaa"):
+                with self.subTest(password=password), self.assertRaises(HTTPException) as raised:
+                    accounts.validate_new_password(email,password)
+                self.assertEqual(raised.exception.status_code,422)
+                self.assertEqual(accounts.validate(email,password,existing=True),email)
+            accounts.validate_new_password(email,"violet meadow canoe 47")
+        with patch.dict(os.environ, ATHENA_PRODUCTION=""):
+            accounts.validate_new_password(email,"short6")
+
     def test_invalid_auth_request_does_not_echo_password(self):
         client=TestClient(app,headers={"X-Athena-Request":"1"})
         self.addCleanup(client.close)
@@ -89,6 +102,85 @@ class SecurityDatabaseTests(unittest.TestCase):
         self.addCleanup(self.client.close)
         self.login={"email":"audit@example.org","password":"test12"}
         self.client.post("/studio-api/auth/register",json=self.login).raise_for_status()
+
+    def client_at(self, address):
+        client=TestClient(app, headers={"X-Athena-Request":"1"},
+                          base_url="https://testserver", client=(address, 50000))
+        self.addCleanup(client.close)
+        return client
+
+    def test_attacker_cannot_lock_out_owner_on_other_address(self):
+        attacker=self.client_at("192.0.2.10")
+        owner=self.client_at("192.0.2.20")
+        payload={**self.login, "password":"wrong-password"}
+        with patch.object(accounts, "password_hash", return_value=b"invalid"):
+            for _ in range(8):
+                self.assertEqual(attacker.post("/studio-api/auth/login", json=payload).status_code, 401)
+            self.assertEqual(attacker.post("/studio-api/auth/login", json=payload).status_code, 429)
+        self.assertEqual(owner.post("/studio-api/auth/login", json=self.login).status_code, 200)
+
+    def test_login_address_limit_applies_across_emails(self):
+        attacker=self.client_at("192.0.2.30")
+        with patch.object(accounts, "password_hash", return_value=b"invalid"):
+            for index in range(40):
+                payload={"email":f"user{index}@example.org","password":"wrong-password"}
+                self.assertEqual(attacker.post("/studio-api/auth/login",json=payload).status_code,401)
+            self.assertEqual(attacker.post("/studio-api/auth/login",json=self.login).status_code,429)
+
+    def test_distributed_failures_slow_but_never_refuse_correct_password(self):
+        owner=self.client_at("192.0.2.40")
+        payload={**self.login,"password":"wrong-password"}
+        with patch.object(accounts, "LOGIN_EMAIL_SOFT_LIMIT", 2), patch.object(accounts, "sleep") as delay:
+            with patch.object(accounts,"password_hash",return_value=b"invalid"):
+                for index in range(3):
+                    attacker=self.client_at(f"198.51.100.{index+1}")
+                    self.assertEqual(attacker.post("/studio-api/auth/login",json=payload).status_code,401)
+            self.assertEqual(delay.call_count,1)
+            self.assertEqual(owner.post("/studio-api/auth/login",json=self.login).status_code,200)
+            self.assertEqual(delay.call_count,2)
+            self.assertTrue(all(0 < call.args[0] <= 2 for call in delay.call_args_list))
+
+    def test_successful_logins_are_not_pair_failures(self):
+        owner=self.client_at("192.0.2.50")
+        with engine.db(read=True) as c:
+            verifier=c.execute("SELECT verifier FROM accounts WHERE email=?",(self.login["email"],)).fetchone()["verifier"]
+        with patch.object(accounts,"password_hash",return_value=verifier):
+            for _ in range(10):
+                self.assertEqual(owner.post("/studio-api/auth/login",json=self.login).status_code,200)
+
+    def test_production_registration_rejects_short_and_common_passwords(self):
+        register=self.client_at("192.0.2.60")
+        with patch.dict(os.environ, ATHENA_PRODUCTION="1"), patch.object(product,"mail_enabled",return_value=True), \
+                patch.object(identity,"deliver_token"):
+            for password in ("short6","Password12345678","123456789012345","correcthorsebatterystaple","aaaaaaaaaaaaaaa"):
+                with self.subTest(password=password):
+                    result=register.post("/studio-api/auth/register",json={"email":"new@example.org","password":password})
+                    self.assertEqual(result.status_code,422)
+            result=register.post("/studio-api/auth/register",json={"email":"new@example.org","password":"violet meadow canoe 47"})
+            self.assertEqual(result.status_code,200)
+
+    def test_old_short_password_still_signs_in_in_production(self):
+        owner=self.client_at("192.0.2.70")
+        with patch.dict(os.environ, ATHENA_PRODUCTION="1"):
+            self.assertEqual(owner.post("/studio-api/auth/login",json=self.login).status_code,200)
+            self.assertIn(accounts.COOKIE,owner.cookies)
+            self.assertTrue(owner.get("/studio-api/session").json()["signed"])
+
+    def test_strict_non_login_email_throttle_remains_across_addresses(self):
+        from types import SimpleNamespace
+        email=self.login["email"]
+        for index in range(8):
+            request=SimpleNamespace(client=SimpleNamespace(host=f"203.0.113.{index+1}"))
+            accounts.throttle(request,email)
+        other=SimpleNamespace(client=SimpleNamespace(host="203.0.113.90"))
+        with self.assertRaises(HTTPException) as raised:
+            accounts.throttle(other,email)
+        self.assertEqual(raised.exception.status_code,429)
+        owner=self.client_at("192.0.2.80")
+        self.assertEqual(owner.post("/studio-api/auth/login",json=self.login).status_code,200)
+        with self.assertRaises(HTTPException) as raised:
+            accounts.throttle(other,email)
+        self.assertEqual(raised.exception.status_code,429)
 
     def test_existing_offline_account_requires_verification_in_production(self):
         self.assertEqual(self.client.get("/studio-api/home").status_code,200)
