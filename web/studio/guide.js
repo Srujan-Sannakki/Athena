@@ -85,6 +85,14 @@ const studioGuides={
       ["Configure workspace rules","Where administrator access permits, constrain websites, tools, the monthly spending reservation and tokens. These rules are checked at planning, approval and execution.","rules","Find workspace rules"]
     ]
   },
+  integrationsPage:{
+    title:"Integrations",intro:"Connect external coding clients with revocable, scoped keys.",
+    topics:[
+      ["Create a scoped key","Choose only the permissions the client needs. A direct review or AI-selected plan uses the explicitly selected provider.","connectionName","Find connection form"],
+      ["Connect a client","Copy the key once and follow the setup command from the repository. Do not paste the key into a model conversation.","connectionCreate","Find Create key"],
+      ["Manage access","Revoke a key at any time. Previously approved runs are not cancelled automatically.","connectionList","Find active connections"]
+    ]
+  },
   profilePage:{
     title:"Profile settings",intro:"Manage your identity and the notifications associated with your account.",
     topics:[

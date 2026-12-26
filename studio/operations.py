@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 
 LOG = logging.getLogger("athena.operations")
 AUTH_MAX = 16 * 1024
+CONNECT_MAX = 512 * 1024
 API_MAX = 12 * 1024 * 1024
 HOOK_MAX = 5 * 1024 * 1024
 BODY_SECONDS = 30
@@ -100,6 +101,8 @@ def route_category(path):
 
 
 def body_limit(path):
+    if path.startswith("/studio-api/connect/"):
+        return CONNECT_MAX
     category = route_category(path)
     return AUTH_MAX if category == "auth" else HOOK_MAX if category == "hook" else API_MAX
 
@@ -178,14 +181,14 @@ class SafetyMiddleware:
                 entered = True
             # Auth endpoints previously depended on FastAPI directly buffering JSON.
             # Read only the small bounded auth request before handing it to FastAPI.
-            if method == "POST" and category == "auth":
+            if method == "POST" and (category == "auth" or path.startswith("/studio-api/connect/")):
                 data = bytearray()
                 while True:
                     message = await deadline_receive()
                     if message["type"] == "http.disconnect":
                         return
                     data.extend(message.get("body", b""))
-                    if len(data) > AUTH_MAX:
+                    if len(data) > body_limit(path):
                         return await reject(413, "Request too large.")
                     if not message.get("more_body"):
                         break

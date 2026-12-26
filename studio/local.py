@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .api import router, worker, memory_worker, notification_worker, e
-from . import product
+from . import connect, product
 from .operations import SafetyMiddleware, authorized_metrics, ops
 
 
@@ -33,6 +33,7 @@ if os.getenv("ATHENA_PRODUCTION")=="1" and (not public_origin or not public_orig
     raise RuntimeError("Production requires HTTPS ATHENA_PUBLIC_ORIGIN.")
 app = FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1","testserver"] + ([urlsplit(public_origin).hostname] if public_origin else []))
+app.include_router(connect.router)
 app.include_router(router)
 
 

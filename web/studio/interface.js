@@ -1,5 +1,6 @@
 "use strict";
 const paths={
+ link:"M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7l2-2",
  dashboard:"M3 3h8v8H3zM14 3h7v5h-7zM14 11h7v10h-7zM3 14h8v7H3z",
  network:"M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3",
  search:"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5",

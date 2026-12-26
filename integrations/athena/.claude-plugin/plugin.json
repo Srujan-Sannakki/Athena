@@ -1,0 +1,15 @@
+{
+  "name": "athena",
+  "displayName": "Athena Studio",
+  "version": "1.0.0",
+  "description": "Propose work to your Athena agent team, search its memory and get independent reviews. You approve every run in Athena.",
+  "author": { "name": "Athena Studio contributors" },
+  "homepage": "https://github.com/Srujan-Sannakki/Athena",
+  "repository": "https://github.com/Srujan-Sannakki/Athena",
+  "mcpServers": {
+    "athena": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server.py", "serve", "claude"]
+    }
+  }
+}

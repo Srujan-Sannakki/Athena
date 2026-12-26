@@ -23,7 +23,7 @@ from core.planning import plan_totals, plan_with_model
 from runs import POLICIES
 from core.monitoring import monitor
 from core import goals
-from studio import api as studio_api, storage
+from studio import api as studio_api, connect as studio_connect, storage
 from core.research import repository, steps, DEFAULT
 from core.web_sources import public_url
 from core.workflows import MODES, REGISTRY, resolve_mode, run_workflow
@@ -122,6 +122,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(studio_api.router)
+app.include_router(studio_connect.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 

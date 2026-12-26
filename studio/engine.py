@@ -64,9 +64,9 @@ def db(*,read=False):
 
 
 def init():
-    from . import product, limits
+    from . import product, limits, connect
     limits.validate_configuration()
-    storage.initialize(SCHEMA + product.SCHEMA + limits.SCHEMA)
+    storage.initialize(SCHEMA + product.SCHEMA + limits.SCHEMA + connect.SCHEMA)
     storage.enable_vectors()
 
 
@@ -476,6 +476,8 @@ def claim():
         c.execute("DELETE FROM usage_pending WHERE at<?",(now-ledger.KEEP_SECONDS,))
         c.execute("DELETE FROM hook_receipts WHERE created<?",(now-30*86400,))
         c.execute("DELETE FROM account_tokens WHERE expires<=?",(now,))
+        c.execute("DELETE FROM connected_runs WHERE connection IN (SELECT id FROM connections WHERE expires<=?)", (now,))
+        c.execute("DELETE FROM connections WHERE expires<=?",(now,))
         c.execute("DELETE FROM email_verification_codes WHERE expires<=?",(now,))
         c.execute("DELETE FROM oauth_attempts WHERE expires<=?",(now,))
         fire(c,now)

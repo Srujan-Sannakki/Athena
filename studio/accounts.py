@@ -169,11 +169,12 @@ def purge(c, owner):
     c.execute("""DELETE FROM hook_receipts WHERE owner=? OR hook IN
                  (SELECT digest FROM hooks WHERE owner=?) OR job IN (SELECT id FROM jobs WHERE owner=?)""",
               (owner, owner, owner))
+    c.execute("DELETE FROM connected_runs WHERE connection IN (SELECT id FROM connections WHERE owner=?)", (owner,))
     # Tasks, events, corrections and comments cascade from jobs. Authentication,
     # OAuth, notifications and verification records cascade from accounts.
     for table in ("usage_pending", "usage_log", "evaluations", "memories", "planning",
                   "orchestration_sessions", "schedules", "hooks", "library", "policies",
-                  "switches", "jobs"):
+                  "switches", "connections", "jobs"):
         c.execute(f"DELETE FROM {table} WHERE owner=?", (owner,))
     email_hash = digest(account["email"])
     c.execute("DELETE FROM attempts WHERE key=? OR key=? OR key LIKE ?",

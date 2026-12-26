@@ -502,3 +502,54 @@ These are dispatch limits, not guarantees about external provider invoices. A pe
 
 See [Production deployment](DEPLOYMENT.md) for the HTTPS, PostgreSQL/pgvector
 container configuration, required secrets, backups, and release checks.
+
+## Connect coding tools (MCP)
+
+Open **Integrations** as a workspace administrator, name the client and select the
+permissions it needs. By default a key can only propose work and read the
+non-private results of its own runs. Recall and saving workspace memory are
+separate opt-ins. To permit direct model reviews or AI-selected planning,
+select a configured provider; reviews also require the Direct review permission.
+These direct model calls happen without a separate run approval, count against
+usage limits and are subject to workspace rules. Guided proposals never execute
+until a person approves them in Studio.
+
+Copy the connection key once. Store it privately, not in a prompt, source file,
+screenshot or shared shell history. Keys expire after 180 days and can be
+revoked from Integrations. Revocation removes access to connected runs but does
+not cancel previously approved work or calls already dispatched. Private
+file-derived work and private memory are never returned by the connector;
+known credential patterns are masked as an additional precaution. Redaction
+is not a guarantee, and the connected client may send returned information to
+its own model.
+
+On the machine running the coding client, from the Athena repository:
+
+```sh
+bash scripts/connect.sh codex
+bash scripts/connect.sh claude
+```
+
+Use only the command for the client you have installed. The helper prompts for
+the Studio address and key if needed, then registers the local MCP server.
+For another stdio MCP client, run `python3 integrations/athena/server.py connect`
+from this repository, and configure Python 3 with the absolute path to
+`integrations/athena/server.py` as its argument. Credentials are stored in
+`~/.config/athena/connection.json` with owner-only permissions on POSIX.
+The setup helper uses separate `codex.json` and `claude.json` credential files
+in the same directory. Generic clients can opt into a separate file using
+`ATHENA_CONNECTION_FILE`.
+Use HTTPS for remote Athena instances. Do not expose an HTTP endpoint publicly.
+The bridge exposes plan, runs, status, result, recall, remember and review; it
+cannot approve, edit rules or access unrelated runs. Review URLs open the run
+in the authenticated Studio. Per-key request limits are process-local; monthly
+cost reservation is serialized in PostgreSQL. Token caps use recorded usage
+and restrict concurrent calls when configured; an individual in-flight
+response can still exceed the remaining tokens, and unknown provider prices
+remain estimates.
+
+Verify the saved connection with
+`python3 integrations/athena/server.py check codex` (or `claude`; omit the
+client name for a generic connector). The MCP connector's protocol and
+security boundary have automated tests in `tests/test_connect.py`; live client
+installation and provider access require your own credentials and clients.

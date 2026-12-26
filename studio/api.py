@@ -369,6 +369,10 @@ def update(who,action,data):
             if type(data.get("enabled")) is not bool:
                 raise ValueError("Select whether to enable notifications.")
             return {"enabled":product.notifications(c,who,data["enabled"])}
+        if action in ("connection_list","connection_create","connection_revoke"):
+            from . import connect
+            return {"connection_list":lambda:{"items":connect.listing(c,who)},"connection_create":lambda:connect.create(c,who,data),
+                    "connection_revoke":lambda:connect.revoke(c,who,data)}[action]()
         if action=="policy_save":
             return policy.save(c,who,data)
         if action=="stop":

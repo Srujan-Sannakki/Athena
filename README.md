@@ -254,7 +254,7 @@ Use the Python + tests option with a configured model. The developer and tester 
 
 Describe your goal, then choose **Ask AI to plan** for a model-generated proposal or **Build team** for manual task selection. Connect earlier task outputs to compatible inputs and inspect all proposed actions before approving.
 
-Custom integrations are currently operator-configured read-only HTTPS GET or limited JSON MCP endpoints.
+Custom integrations include operator-configured read-only HTTPS GET or limited JSON MCP endpoints. Coding clients can connect through separate scoped, revocable keys in Studio’s Integrations page. See [MCP coding tool setup](docs/STUDIO.md#connect-coding-tools-mcp).
 
 [Custom tools and extensions →](docs/STUDIO.md#team-deployment-and-extensions)
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><link rel="stylesheet" href="welcome.css"><link rel="stylesheet" href="mission.css?v=workspace-5"><link rel="stylesheet" href="workspace-ui.css?v=workspace-4"><link rel="stylesheet" href="guide.css?v=1"><script defer src="interface.js?v=workspace-6"></script><script defer src="login.js"></script><script defer src="welcome.js"></script><script defer src="command.js?v=workspace-5"></script><script defer src="mission.js?v=workspace-3"></script><script defer src="workspace-ui.js?v=workspace-3"></script><script defer src="guide.js?v=2"></script><script defer src="studio.js?v=workspace-6"></script>
+<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><link rel="stylesheet" href="welcome.css"><link rel="stylesheet" href="mission.css?v=workspace-5"><link rel="stylesheet" href="workspace-ui.css?v=workspace-4"><link rel="stylesheet" href="guide.css?v=1"><link rel="stylesheet" href="integrations.css"><script defer src="interface.js?v=workspace-6"></script><script defer src="login.js"></script><script defer src="welcome.js"></script><script defer src="command.js?v=workspace-5"></script><script defer src="mission.js?v=workspace-3"></script><script defer src="workspace-ui.js?v=workspace-3"></script><script defer src="guide.js?v=2"></script><script defer src="integrations.js"></script><script defer src="studio.js?v=workspace-7"></script>
 </head>
 <body>
 <section id="welcome" class="welcome" aria-labelledby="welcomeTitle" hidden>
@@ -233,6 +233,7 @@ finally:
     <div class="nav-caption">Resources</div>
     <button id="directory" data-icon="network">Agent directory</button>
     <button id="library" data-icon="library">Library</button>
+    <button id="integrations" data-icon="link">Integrations</button>
     <button id="join" hidden data-icon="users">Join workspace</button>
   </nav>
   <div class="recent"><h2>Recent runs</h2><div id="runs"></div></div>
@@ -402,6 +403,35 @@ finally:
 <section class="workspace-panel"><h2>History by deliverable name</h2><div id="trends"></div></section><section class="workspace-panel"><h2>Tool scorecards</h2><div id="scores"></div>
 </section></div>
 </section>
+<section id="integrationsPage" aria-labelledby="integrationsTitle" hidden>
+<div class="page-intro workspace-intro"><div><h1 id="integrationsTitle">Integrations</h1><p>Connect your coding tools to Athena. You stay in control of every run.</p></div></div>
+<div id="integrationManaged" class="workspace-panel" hidden><p>Only workspace administrators can create or revoke connection keys.</p></div>
+<div id="integrationAdmin" hidden>
+<div class="integration-grid">
+<section class="workspace-panel integration-card"><h2>Create a connection</h2><p class="muted">Give each client its own key and only the permissions it needs.</p>
+<form id="connectionForm">
+<label>Connection name<input id="connectionName" required maxlength="40" placeholder="e.g. Codex on my laptop"></label>
+<label>Direct model use<select id="connectionProvider"><option value="">No direct model use</option></select></label>
+<fieldset class="integration-permissions"><legend>Permissions</legend>
+<label><input type="checkbox" name="connectionScope" value="propose" checked><span>Propose objectives<small>Creates plans for your approval; AI-selected planning uses the selected model.</small></span></label>
+<label><input type="checkbox" name="connectionScope" value="read_runs" checked><span>Read proposed runs<small>View status and non-private results of this connection's work.</small></span></label>
+<label><input type="checkbox" name="connectionScope" value="recall"><span>Recall memory<small>Search non-private workspace knowledge.</small></span></label>
+<label><input type="checkbox" name="connectionScope" value="remember"><span>Save memory<small>Save non-private notes in your workspace.</small></span></label>
+<label><input type="checkbox" name="connectionScope" value="review" id="connectionReview" disabled><span>Direct model review<small>Uses model calls immediately, subject to workspace rules and limits.</small></span></label>
+</fieldset>
+<button type="submit" id="connectionCreate" class="primary" data-icon="plus">Create key</button>
+</form>
+<div id="connectionSecret" class="integration-secret" hidden><h3>Copy your key now</h3><p>This key is shown only once. Keep it private. It expires in 180 days.</p><input id="newConnectionKey" aria-label="Connection key" readonly autocomplete="off" spellcheck="false"><div class="integration-actions"><button type="button" id="copyConnectionKey">Copy key</button><button type="button" id="dismissConnectionKey">Done</button></div><p id="connectionCopyStatus" role="status"></p></div>
+</section>
+<section class="workspace-panel integration-card"><h2>Connect your tools</h2><p class="muted">From the Athena repository, run the command for your client. The setup prompts for your key.</p>
+<div class="integration-client"><span class="tile" data-icon="python"></span><div><h3>Codex</h3><code>bash scripts/connect.sh codex</code></div></div>
+<div class="integration-client"><span class="tile" data-icon="file"></span><div><h3>Claude Code</h3><code>bash scripts/connect.sh claude</code></div></div>
+<div class="integration-client"><span class="tile" data-icon="link"></span><div><h3>Other MCP clients</h3><p>Configure the stdio server with Python 3 and the absolute path to <code>integrations/athena/server.py</code>. Run it with <code>connect</code> once to save credentials.</p></div></div>
+<p class="integration-note"><span data-icon="check"></span> Connections cannot approve runs, read private work or change workspace rules. The external client may send returned content to its own model.</p>
+</section>
+</div>
+<section class="workspace-panel integration-card"><div class="section-heading"><h2>Active connections</h2><button type="button" id="reloadConnections">Refresh</button></div><div id="connectionList" aria-live="polite"></div></section>
+</div></section>
 <section id="profilePage" aria-labelledby="profilePageTitle" hidden>
 <div class="page-intro"><div><h1 id="profilePageTitle" tabindex="-1">Profile settings</h1><p>Manage your account, sign-in methods and preferences.</p></div></div>
 <div class="card profile-overview"><span id="profileAvatar" class="profile-avatar" aria-hidden="true">A</span><div class="profile-overview-copy"><h2 id="profileEmail">My workspace</h2><p id="profileRole">Personal account</p></div><span id="profileStatus" class="profile-status" hidden></span></div>

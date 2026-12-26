@@ -37,7 +37,7 @@ def cost(provider, inputs, total):
     return (inputs * price[0] + max(0, (total or 0) - inputs) * price[1]) / 1_000_000
 
 
-def call(owner, cfg, purpose, args, *, job=None, index=None, session=None):
+def call(owner, cfg, purpose, args, *, job=None, index=None, session=None, admit=None):
     """Run one reserved model call, record it, and replace the reservation with the known cost."""
     started, inputs, total, outcome = time(), None, None, "failed"
     reservation_id, reserved = uuid4().hex, max(0,cfg["rate"])
@@ -45,6 +45,16 @@ def call(owner, cfg, purpose, args, *, job=None, index=None, session=None):
     # process dies during the request, the monthly accounting remains conservative.
     with e.db() as c:
         e.ensure_owner(c,owner)
+        from . import policy
+        if admit:
+            admit(c)
+        rules = policy.load(c, owner)
+        limit = policy.over_limit(c, owner, rules, reserved)
+        if limit:
+            raise ValueError(limit)
+        if rules["month_tokens"] is not None and c.execute(
+                "SELECT 1 FROM usage_pending WHERE owner=? AND at>=?", (owner, month_start())).fetchone():
+            raise ValueError("Another model call is reserved while the monthly token limit is set.")
         limits.reserve_model(c,reserved)
         c.execute("INSERT INTO usage_pending VALUES(?,?,?,?,?,?,?,?,?)",
                   (reservation_id,owner,job,index,started,purpose,cfg["provider"],cfg["model"],reserved))

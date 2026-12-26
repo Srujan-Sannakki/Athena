@@ -25,7 +25,7 @@ const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
 const context=vm.createContext({});
 vm.runInContext(fs.readFileSync("web/studio/guide.js","utf8"),context);
 const guides=vm.runInContext("studioGuides",context);
-const views=["commandCenter","create","editor","detail","queue","agentDirectory","profilePage"];
+const views=["commandCenter","create","editor","detail","queue","agentDirectory","profilePage","integrationsPage"];
 const tabs=["tabDiscover","tabSaved","tabMemory","tabUsage"];
 for(const view of views) assert.equal(context.studioGuideContext(view),guides[view]);
 for(const tab of tabs) assert.equal(context.studioGuideContext("saved",tab),guides[tab]);

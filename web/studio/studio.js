@@ -7,7 +7,7 @@ function error(message=""){$("error").hidden=!message;$("error").textContent=mes
 async function act(fn,trigger){
   if(busy)return;
   busy=true;error();setWorkspacePending(trigger,true);
-  try{await fn()}catch(e){error(e.message)}finally{setWorkspacePending(trigger,false);busy=false;syncForm()}
+  try{await fn()}catch(e){error(e.message)}finally{setWorkspacePending(trigger,false);busy=false;syncForm();if(catalog?.signed&&home&&sessionStorage.getItem("athenaLinkedRun"))queueMicrotask(()=>act(consumeLinkedRun))}
 }
 const on=(id,fn)=>$(id).onclick=e=>act(fn,e.currentTarget);
 function button(label,fn,cls){const b=el("button",label,cls);b.onclick=e=>act(fn,e.currentTarget);return b}
@@ -25,14 +25,15 @@ async function call(path,data){
 }
 function view(id){
   $("questionCard").hidden=true;
+  if(id!=="integrationsPage")clearConnectionSecret();
   sidebar(false);
-  $("pageTitle").textContent={commandCenter:"Command center",agentDirectory:"Agent directory",create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue",profilePage:"Profile settings"}[id];
-  for(const [nav,page] of [["command","commandCenter"],["directory","agentDirectory"],["new","create"],["inbox","queue"],["library","saved"],["profileSettings","profilePage"]]){
+  $("pageTitle").textContent={commandCenter:"Command center",agentDirectory:"Agent directory",create:"New objective",editor:"Team editor",detail:"Run details",saved:"Library",queue:"Review queue",profilePage:"Profile settings",integrationsPage:"Integrations"}[id];
+  for(const [nav,page] of [["command","commandCenter"],["directory","agentDirectory"],["new","create"],["inbox","queue"],["library","saved"],["integrations","integrationsPage"],["profileSettings","profilePage"]]){
     const active=id===page||(nav==="new"&&id==="editor");$(nav).classList.toggle("active",active);
     if(active)$(nav).setAttribute("aria-current","page");else $(nav).removeAttribute("aria-current");
   }
   if(id!=="detail"){$("runs").querySelector(".active")?.classList.remove("active");sidebarFingerprint=""}
-  for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue","profilePage"])$(k).hidden=k!==id;
+  for(const k of ["commandCenter","agentDirectory","create","editor","detail","saved","queue","profilePage","integrationsPage"])$(k).hidden=k!==id;
   animateWorkspaceView(id)
 }
 function start(){$("questionCard").hidden=true;planningDraft=null;receipt=null;current=null;editing=false;nodes=[];view("create");$("auto").checked=false;$("useMemory").checked=false;$("keepMemory").checked=false;$("bestModel").checked=false;$("guide").hidden=true;window.scrollTo(0,0)}
@@ -629,7 +630,8 @@ function providerInfo(){
     "Cost unknown. Set "+prefix+"_RESERVE_PAISE or explicitly confirm free tier with "+prefix+"_FREE_TIER=1, then restart Studio.":
     rate===0?"Free tier explicitly confirmed.":"Reservation "+money(rate)+" per call.")+" Reservations are estimates, not invoices.";
 }
-initInterface();initWorkspaceUI();initStudioGuide();initCommand();
+initInterface();initWorkspaceUI();initStudioGuide();initCommand();initIntegrations();
+rememberLinkedRun();
 act(async()=>{
   if(redeemScreen())return;
   try{catalog=await call("session")}catch{
@@ -655,7 +657,8 @@ act(async()=>{
   }
   const Voice=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(Voice){$("voice").hidden=false;on("voice",()=>{if(!confirm("Your browser may send speech to its recognition provider. Continue?"))return;const v=new Voice();v.lang=prompt("Language code, e.g. en-IN or hi-IN","en-IN")||"en-IN";v.onresult=e=>{$("goal").value+=e.results[0][0].transcript;syncForm()};v.start()})}
-  view("commandCenter");await refresh()
+  view("commandCenter");await refresh();
+  await consumeLinkedRun();
 });
 setInterval(async()=>{
   if(busy||!current||$("detail").hidden||!["running","ready","paused"].includes(current.state))return;

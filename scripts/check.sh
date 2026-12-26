@@ -9,6 +9,7 @@ fi
 for file in start-*.sh scripts/*.sh deploy/*.sh; do bash -n "$file"; done
 for file in web/*.js web/studio/*.js; do node --check "$file"; done
 "$python" scripts/check_docs.py
+"$python" -c 'import json; [json.load(open(p)) for p in (".claude-plugin/marketplace.json","integrations/athena/.claude-plugin/plugin.json")]'
 if [[ "${1:-}" == "--unit-only" ]]; then
     unset ATHENA_DATABASE_URL ATHENA_TEST_DATABASE_URL
     echo "Unit-only checks: PostgreSQL integration tests will be skipped."

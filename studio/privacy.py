@@ -7,6 +7,7 @@ KEYS = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"
     r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[\w-]{30,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}"
     r"|\bxox[abprs]-[\w-]{10,}|\b[srp]k_(?:live|test)_\w{10,}|\bsk-[\w-]{16,}"
+    r"|\bathk_[a-fA-F0-9]{64}\b"
     r"|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}", re.S)
 LOGIN = re.compile(r"(?<=://)[^\s/:@]+:[^\s/@]+(?=@)")
 NAMED = re.compile(r"(?i)\b(password|passwd|api[_ -]?key|secret|token|authorization)\s*[:=]\s*[^\n,;]+")

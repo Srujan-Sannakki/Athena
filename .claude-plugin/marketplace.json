@@ -1,0 +1,12 @@
+{
+  "name": "athena-studio",
+  "description": "Connect coding tools to Athena Studio.",
+  "owner": { "name": "Athena Studio contributors" },
+  "plugins": [
+    {
+      "name": "athena",
+      "source": "./integrations/athena",
+      "description": "Propose work to your Athena agent team, search its memory and get independent reviews."
+    }
+  ]
+}

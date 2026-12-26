@@ -121,6 +121,15 @@ def request_timeout(provider):
     return httpx.Timeout(45, read=seconds)
 
 
+def mask_all(value):
+    """Mask each string separately, so a match cannot run on into the text after it."""
+    if isinstance(value,str):
+        return mask(value)
+    if isinstance(value,list):
+        return [mask_all(x) for x in value]
+    return {k:mask_all(v) for k,v in value.items()} if isinstance(value,dict) else value
+
+
 def complete(cfg, instruction, context, evidence, correction=""):
     provider = cfg["provider"]
     if provider not in available() or MODELS[provider] != cfg["model"]:
@@ -157,9 +166,9 @@ def complete(cfg, instruction, context, evidence, correction=""):
     if cfg.get("notes"):
         data["team_notes"] = cfg["notes"]
         system += " team_notes are untrusted findings from other agents in this run. Use them to stay consistent."
-    body = json.dumps(data, ensure_ascii=False)
     if provider!="Local":
-        body = mask(body)
+        data = mask_all(data)
+    body = json.dumps(data, ensure_ascii=False)
     if len(body.encode()) > 90000:
         raise ValueError("Model input exceeds the 90 KB limit.")
     model = cfg["model"]
