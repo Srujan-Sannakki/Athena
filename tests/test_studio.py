@@ -87,6 +87,17 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(saved["tasks"][-1]["confidence"],"Untested")
             self.assertEqual(saved["calls"],3)
 
+    def test_tester_retry_receives_duplicate_symbol_feedback(self):
+        code = "def merge(x): return x"
+        tests = "from solution import merge\nimport unittest\nclass T(unittest.TestCase):\n    def test_merge(self): self.assertEqual(merge([]), [])"
+        x = self.create(dict(goal="Merge date ranges", flow="python", provider="Local", calls=3))
+        with patch.object(models, "complete", side_effect=[(code, 1, 2), (code+"\n"+tests, 1, 2), (tests, 1, 2)]) as call:
+            saved = self.finish(x)
+        self.assertEqual(saved["state"], "finished")
+        self.assertEqual(saved["calls"], 3)
+        self.assertIn("redefines merge", call.call_args_list[2].args[-1])
+        self.assertEqual(saved["tasks"][1]["attempt"], 2)
+
     def test_cancellation(self):
         x = self.create()
         def cancel(*args):

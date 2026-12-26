@@ -143,7 +143,7 @@ class CodeTests(Workspace):
     def run_code(self, results, replies, **data):
         calls = []
 
-        def execute(files, mode):
+        def execute(files, mode, **kwargs):
             calls.append(files)
             passed = results.pop(0)
             return {"passed": passed, "exit": 0 if passed else 1, "output": "3 != 4", "tests": 1}
@@ -333,6 +333,26 @@ class LiveSandboxVerdictTests(unittest.TestCase):
             self.assertFalse(sandbox.run({"solution.py": sandbox.hollow(CODE), "test_solution.py": TESTS}, "tests")["passed"])
             self.assertFalse(sandbox.run({"solution.py": forged, "test_solution.py": "import solution"}, "tests")["passed"])
             self.assertFalse(sandbox.run({"solution.py": CODE, "test_solution.py": skipped}, "tests")["passed"])
+
+    def test_docstring_examples_run_and_can_fail(self):
+        env = {"ATHENA_SANDBOX": "docker", "ATHENA_SANDBOX_IMAGE": os.environ["ATHENA_SANDBOX_TEST_IMAGE"], "ATHENA_SANDBOX_SECONDS": "15"}
+        documented = '"""Example:\n    >>> add(2, 3)\n    5\n"""\n' + CODE
+        with patch.dict(os.environ, env):
+            good = sandbox.run({"solution.py": documented, "test_solution.py": TESTS}, "tests")
+            self.assertTrue(good["passed"], good)
+            self.assertEqual(good["tests"], 1)
+            self.assertEqual(good["doctests"], 1)
+            bad = sandbox.run({"solution.py": documented.replace("    5", "    6"), "test_solution.py": TESTS}, "tests")
+            self.assertFalse(bad["passed"], bad)
+            self.assertEqual(bad["doctests"], 1)
+            none = sandbox.run({"solution.py": CODE, "test_solution.py": TESTS}, "tests")
+            self.assertTrue(none["passed"])
+            self.assertEqual(none["doctests"], 0)
+            weak = "import unittest, solution\nclass T(unittest.TestCase):\n    def test_a(self): self.assertTrue(callable(solution.add))"
+            hollow = sandbox.run({"solution.py": sandbox.hollow(documented), "test_solution.py": weak},
+                                 "tests", include_doctests=False)
+            self.assertTrue(hollow["passed"], hollow)
+            self.assertEqual(hollow["doctests"], 0)
 
 
 

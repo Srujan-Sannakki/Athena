@@ -12,7 +12,7 @@ OUTPUT_LIMIT = 64 * 1024
 
 # Files arrive on stdin, so nothing from the host is mounted into the container.
 BOOTSTRAP = """
-import json, os, runpy, sys, unittest
+import doctest, importlib, json, os, runpy, sys, unittest
 print("ATHENA-SANDBOX-STARTED", file=sys.stderr, flush=True)
 job = json.load(sys.stdin)
 os.chdir("/tmp")
@@ -24,9 +24,12 @@ sys.stdin = open(os.devnull)
 if job["mode"] == "tests":
     nonce = job.pop("nonce")
     found = unittest.TextTestRunner(stream=sys.stderr).run(unittest.defaultTestLoader.loadTestsFromName("test_solution"))
+    examples = doctest.testmod(importlib.import_module("solution")) if job["doctests"] else doctest.TestResults(0, 0)
+    print(f"Docstring examples: {examples.attempted} attempted, {examples.failed} failed", file=sys.stderr)
     print("\\nATHENA-RESULT", nonce, found.testsRun - len(found.skipped), len(found.failures) + len(found.errors) + len(found.unexpectedSuccesses),
+          examples.attempted, examples.failed,
           file=sys.__stderr__, flush=True)
-    sys.exit(0 if found.wasSuccessful() else 1)
+    sys.exit(0 if found.wasSuccessful() and not examples.failed else 1)
 else:
     runpy.run_path("solution.py", run_name="__main__")
 """
@@ -69,15 +72,15 @@ def command(docker, name, image):
             "--env", "HOME=/tmp", "--entrypoint", "python", image, "-I", "-B", "-u", "-c", BOOTSTRAP]
 
 
-def run(files, mode):
-    """Return {passed, exit, output, tests}. The code's own output is untrusted text."""
+def run(files, mode, *, include_doctests=True):
+    """Return {passed, exit, output, tests, doctests}. The code's own output is untrusted text."""
     expected = {"solution.py", "test_solution.py"} if mode == "tests" else {"solution.py"}
     if mode not in {"tests", "script"} or not isinstance(files, dict) or set(files) != expected:
         raise ValueError("Sandbox accepts only the expected source and test files.")
     if any(not isinstance(body, str) for body in files.values()):
         raise ValueError("Sandbox source must be text.")
     nonce = uuid4().hex
-    payload = json.dumps({"files": files, "mode": mode, "nonce": nonce}).encode()
+    payload = json.dumps({"files": files, "mode": mode, "nonce": nonce, "doctests": include_doctests}).encode()
     if len(payload) > 262144:
         raise ValueError("Sandbox input exceeds 256 KiB.")
     if not enabled():
@@ -150,7 +153,7 @@ def run(files, mode):
         raise SandboxUnavailable(f"Sandbox did not start. Check the Docker service and run: docker pull {image}")
     err = err.replace("ATHENA-SANDBOX-STARTED\n", "")
     # A result line without this run's one-time code was printed by the program, not the runner.
-    verdict = re.search(rf"^ATHENA-RESULT {nonce} (\d+) (\d+)$", err, re.M)
+    verdict = re.search(rf"^ATHENA-RESULT {nonce} (\d+) (\d+) (\d+) (\d+)$", err, re.M)
     err = re.sub(r"\n?^ATHENA-RESULT .*$\n?", "", err, flags=re.M)
     output = out + ("\n" if out and err else "") + err
     if timed_out:
@@ -160,5 +163,5 @@ def run(files, mode):
     tests = int(verdict[1]) if verdict else 0
     passed = not timed_out and not overflow and process.returncode == 0
     if mode == "tests":
-        passed = passed and tests > 0 and verdict[2] == "0"
-    return {"passed": passed, "exit": process.returncode, "output": output.strip(), "tests": tests}
+        passed = passed and tests > 0 and verdict[2] == "0" and verdict[4] == "0"
+    return {"passed": passed, "exit": process.returncode, "output": output.strip(), "tests": tests, "doctests": int(verdict[3]) if verdict else 0}

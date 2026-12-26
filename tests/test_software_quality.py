@@ -23,7 +23,7 @@ class SoftwareQualityTests(unittest.TestCase):
         ), IMPLEMENTATION)
 
     def test_duplicate_implementation_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "redefines"):
+        with self.assertRaisesRegex(ValueError, "redefines future_value"):
             tools.validate_test_suite(ast.parse(IMPLEMENTATION + VALID), IMPLEMENTATION)
 
     def test_unittest_runner_cannot_discover_bare_functions(self):
@@ -47,6 +47,18 @@ class SoftwareQualityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "redefines"):
             tools.perform(node, [{"content": IMPLEMENTATION}], {"goal": "test"}, "", lambda *_: bad)
         self.assertEqual(tools.perform(node, [{"content": IMPLEMENTATION}], {"goal": "test"}, "", lambda *_: VALID)["content"], VALID.strip())
+
+    def test_fixed_file_contract_applied_to_custom_instructions(self):
+        prompts = []
+        def generate(instruction, *_):
+            prompts.append(instruction)
+            return IMPLEMENTATION if len(prompts) == 1 else VALID
+        tools.perform({"tool": "develop", "instruction": "Write finance.py"}, [], {}, "", generate)
+        tools.perform({"tool": "tests", "instruction": "Test finance.py"}, [{"content": IMPLEMENTATION}], {}, "", generate)
+        self.assertIn("saved as solution.py", prompts[0])
+        self.assertIn("test_solution.py", prompts[1])
+        self.assertIn("from solution", prompts[1])
+        self.assertIn("independently derived expected results", prompts[1])
 
     def test_package_rechecks_legacy_artifacts(self):
         node = {"tool": "package", "instruction": "package"}

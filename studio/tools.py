@@ -320,7 +320,8 @@ def validate_test_suite(tree, implementation):
     implemented = {n.name for n in source.body if isinstance(n, definitions)}
     copied = implemented & {n.name for n in tree.body if isinstance(n, definitions)}
     if copied:
-        raise ValueError("Test module redefines implementation symbols. Import them from solution instead.")
+        names = ", ".join(sorted(copied))[:65]
+        raise ValueError(f"Test module redefines {names}. Import these symbols from solution instead.")
     solution_names, unittest_names, case_names = set(), set(), set()
     for node in tree.body:
         if isinstance(node, ast.Import):
@@ -442,7 +443,7 @@ def _perform(node, parents, cfg, text, generate):
             raise TestsFailed(label+": "+result["output"][-300:],0,detail)
         if tool=="run":
             # Tests that accept an empty implementation prove nothing.
-            empty = sandbox.run({**files,"solution.py":sandbox.hollow(files["solution.py"])},"tests")
+            empty = sandbox.run({**files,"solution.py":sandbox.hollow(files["solution.py"])},"tests",include_doctests=False)
             if empty["passed"]:
                 raise TestsFailed("Tests prove nothing: they still pass when every function does nothing.",1,
                                   "The tests still pass when every function body is removed. Assert on real return values and effects.")
@@ -450,6 +451,9 @@ def _perform(node, parents, cfg, text, generate):
         report = result["output"] or "(no output)"
         check = (f"Container reported {result['tests']} passing model-written tests, which fail when the code is emptied. They may still miss errors."
                  if tool=="run" else "Script exited successfully in an isolated container. Output not verified.")
+        if tool == "run" and "doctests" in result:
+            check += (f" · {result['doctests']} executable docstring examples passed."
+                      if result["doctests"] else " · No executable docstring examples found.")
         return {"files":{**files,"result.txt":report},"content":report[:20000],"check":check,
                 "confidence":"Model tests reported pass" if tool=="run" else "Executed"}
     if tool=="digest":
@@ -484,6 +488,16 @@ def _perform(node, parents, cfg, text, generate):
         if tool=="compose":
             context += [p["files"][name] for p in parents if "content" not in p
                         for name in ("summary.md","actions.md") if name in p.get("files",{})]
+        if tool == "develop":
+            arg += ("\n\nRequired output contract: Return exactly one Python module, saved as solution.py. "
+                    "Output source code only; no file headings, prose, Markdown fences or separate test suite. "
+                    "Include proper module and public API documentation and examples as requested.")
+        elif tool == "tests":
+            arg += ("\n\nRequired output contract: Return only Python source for test_solution.py, "
+                    "using unittest and importing the actual implementation from solution. "
+                    "These filenames are fixed by the runner. Never redefine implementation symbols. "
+                    "Use independently derived expected results, cover the objective's requested behaviours, "
+                    "boundary cases and invalid inputs, and assert on outputs or effects. No prose or file headings.")
         output = generate(arg,context,evidence).strip()
         _raise_question(output, allow=tool!="synthesize")
         if not output:
