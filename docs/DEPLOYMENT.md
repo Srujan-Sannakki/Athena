@@ -184,3 +184,8 @@ versions. Build and scan them before deploying; the first build may take several
 minutes. Use `docker compose ... build --pull` followed by the deployment steps
 to refresh upstream base images. Do not reuse unscanned image tags or bypass
 failed checks; unresolved upstream advisories need documented risk review.
+
+## Optional private runner and live provider checks
+
+See [private Python runner](RUNNER.md) for the opt-in mTLS overlay and staging validation.
+The default stack keeps execution disabled.

@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      ATHENA_SANDBOX: remote
+      ATHENA_RUNNER_URL: ${ATHENA_RUNNER_URL:?set private HTTPS runner endpoint}
+      ATHENA_RUNNER_CA: /runner/ca.pem
+      ATHENA_RUNNER_CERT: /runner/client.pem
+      ATHENA_RUNNER_KEY: /runner/client.key
+    volumes:
+      - ${ATHENA_RUNNER_CLIENT_DIR:?set dedicated client certificate directory}:/runner:ro

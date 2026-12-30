@@ -133,6 +133,9 @@ def configure(data):
         raise ValueError("Budget exceeds installation policy.")
     if not cfg["seconds"]:
         raise ValueError("Provide a positive time limit.")
+    if tools.sandbox.remote():
+        from .remote_runner import endpoint
+        cfg["runner_url"] = endpoint()
     cfg["rate"] = models.reservation(provider)
     cfg["economy"] = data.get("economy") is True and provider!="Local"
     requested = data.get("modelProviders",[provider]+(["Local"] if cfg["economy"] else []))
@@ -265,6 +268,9 @@ def preview(cfg,plan,*,used_calls=None,spent=None,completed=(),ask=()):
         tool = n["tool"]
         model = tool in tools.AI
         exposure = "Runs generated code in a local container without network" if tool in tools.SANDBOX else "Local only"
+        remote = tool in tools.SANDBOX and tools.sandbox.remote()
+        if remote:
+            exposure = f"Generated source and tests sent to private runner {cfg.get('runner_url', 'unconfigured')}"
         if model:
             target = route(cfg,n)
             exposure = target["provider"]+" ("+target["model"]+") receives objective, instructions, selected excerpts and connected drafts"
@@ -278,7 +284,7 @@ def preview(cfg,plan,*,used_calls=None,spent=None,completed=(),ask=()):
         if tool in ask:
             exposure += " · Workspace policy requires approval"
         reason = (f"Needs outputs from {', '.join(str(d+1) for d in n['inputs'])}. " if n["inputs"] else "No upstream results required. ") + tools.TOOLS[tool][3]
-        tasks.append(dict(reason=reason,external=idx not in done and (tool in ask or tool in tools.NETWORK or (model and route(cfg,n)["provider"]!="Local")),output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model and idx not in done),reused=idx in done,provider=route(cfg,n)["provider"] if model else None,
+        tasks.append(dict(reason=reason,external=idx not in done and (remote or tool in ask or tool in tools.NETWORK or (model and route(cfg,n)["provider"]!="Local")),output=tools.TOOLS[tool][2],exposure=exposure,calls=int(model and idx not in done),reused=idx in done,provider=route(cfg,n)["provider"] if model else None,
                           tokens="~200–95,000" if model else "0",seconds="~1–45" if model else "~1–60" if tool in tools.NETWORK else "~0–5"))
     cloud = any(n["tool"] in tools.AI and route(cfg,n)["provider"]!="Local" for n in plan)
     sensitive = privacy.redact("\n".join([cfg["goal"],*(n["instruction"] for n in plan)]))[1] if cloud else {}
@@ -529,7 +535,11 @@ def claim():
                 except ValueError:
                     stop(c,j,"blocked","Workspace policy no longer allows task "+str(i+1))
                     break
-                if node["tool"] in policy.ask(rules) and not c.execute(
+                remote = node["tool"] in tools.SANDBOX and tools.sandbox.remote()
+                if remote and (not cfg.get("runner_url") or cfg["runner_url"] != os.getenv("ATHENA_RUNNER_URL")):
+                    stop(c,j,"blocked","Runner changed. Create a new plan.")
+                    break
+                if (remote or node["tool"] in policy.ask(rules)) and not c.execute(
                     "SELECT 1 FROM events WHERE job=? AND idx=? AND kind='external task approved' AND info=?",
                     (j,i,f"v{row['version']}")).fetchone():
                     stop(c,j,"blocked","Workspace policy now requires explicit task approval")

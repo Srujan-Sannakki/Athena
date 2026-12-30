@@ -39,8 +39,12 @@ class SandboxUnavailable(PermissionError):
     pass
 
 
+def remote():
+    return os.getenv("ATHENA_SANDBOX") == "remote"
+
+
 def enabled():
-    return os.getenv("ATHENA_SANDBOX") == "docker"
+    return (remote() and os.getenv("ATHENA_OFFLINE") != "1") or (os.getenv("ATHENA_SANDBOX") == "docker" and os.getenv("ATHENA_PRODUCTION") != "1")
 
 
 def settings():
@@ -75,7 +79,7 @@ def command(docker, name, image):
 def run(files, mode, *, include_doctests=True):
     """Return {passed, exit, output, tests, doctests}. The code's own output is untrusted text."""
     expected = {"solution.py", "test_solution.py"} if mode == "tests" else {"solution.py"}
-    if mode not in {"tests", "script"} or not isinstance(files, dict) or set(files) != expected:
+    if not isinstance(mode, str) or mode not in {"tests", "script"} or not isinstance(files, dict) or set(files) != expected:
         raise ValueError("Sandbox accepts only the expected source and test files.")
     if any(not isinstance(body, str) for body in files.values()):
         raise ValueError("Sandbox source must be text.")
@@ -84,7 +88,10 @@ def run(files, mode, *, include_doctests=True):
     if len(payload) > 262144:
         raise ValueError("Sandbox input exceeds 256 KiB.")
     if not enabled():
-        raise SandboxUnavailable("Code execution is off. Set ATHENA_SANDBOX=docker.")
+        raise SandboxUnavailable("Code execution is off. Configure an isolated runner.")
+    if remote():
+        from .remote_runner import execute
+        return execute(files, mode, include_doctests)
     docker = shutil.which("docker")
     if not docker:
         raise SandboxUnavailable("Docker is not installed.")
