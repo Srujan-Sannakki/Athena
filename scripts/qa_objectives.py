@@ -1,6 +1,6 @@
 """Release acceptance using synthetic tasks, the Studio API, real DB and worker.
 
-No API keys, user data, external notifications or public web calls are needed.
+Default checks require no API keys or external services. --cloud opts into synthetic provider calls.
 --live adds real Ollama chat and embedding calls (no model downloads).
 """
 import argparse
@@ -37,13 +37,17 @@ def get(client, path):
     return response.json()
 
 
-def run(client, **objective):
+def run(client, *, provider="Local", **objective):
     started = monotonic()
-    job = post(client, "create", provider="Local", calls=8, seconds=300, money=0, **objective)
+    require(models.reservation(provider) == 0, "Worker QA only authorizes zero-reservation providers")
+    job = post(client, "create", provider=provider, calls=8, seconds=300, money=0, **objective)
     ident = job["id"]
     require(job["state"] == "pending", "Run must begin pending approval")
     require(engine.claim() is None, "Worker attempted to claim unapproved work")
-    ticks = [i for i, t in enumerate(job["estimate"]["tasks"]) if t["external"]]
+    tasks = job["estimate"]["tasks"]
+    require(all(t.get("provider") == provider for t in tasks if t["external"]),
+            "Unexpected external destination in QA plan")
+    ticks = [i for i, t in enumerate(tasks) if t["external"]]
     post(client, "approve", id=ident, version=job["version"], external=ticks)
     for _ in range(80):
         if not engine.work():
@@ -121,34 +125,34 @@ def live_preflight():
                          ". Pull them with ollama pull, then run live QA again.")
 
 
-def live_document(client):
-    print(f"Live model: {models.MODELS['Local']}", flush=True)
+def live_document(client, provider="Local"):
+    print(f"Live model: {models.MODELS[provider]}", flush=True)
     # Short real tasks backed by supplied synthetic facts; verify the answer rather than
     # allowing the source appendix to satisfy the assertion.
-    _, files = run(client, name="Inventory policy brief", flow="document",
+    _, files = run(client, provider=provider, name="Inventory policy brief", flow="document",
                    goal="Summarize the reorder threshold and supplier lead time. Use the exact two numeric values, cite the source passage, and do not invent facts.",
                    source="Warehouse procedure. Reorder inventory when stock reaches 18 units. Standard supplier lead time is 42 days.")
     answer = files["analysis.md"].decode().split("\n\n## Sources", 1)[0]
     require(re.search(r"\b18\b", answer) and re.search(r"\b42\b", answer) and re.search(r"\[\d+\]", answer),
             "Document answer did not contain both facts and a citation")
-    print("PASS: real local document analysis and citations", flush=True)
+    print("PASS: live document analysis and citations", flush=True)
 
 
-def live_writing(client):
-    done, files = run(client, name="Service status notice", flow="writing", verify=True, corrections=2,
+def live_writing(client, provider="Local"):
+    done, files = run(client, provider=provider, name="Service status notice", flow="writing", verify=True, corrections=2,
                       checks=["Friday","14:00","16:00","UTC"],
                       goal="Write a concise staff notice. The service is unavailable on Friday from 14:00 UTC to 16:00 UTC. Include Friday, both exact times and the UTC time zone, advise staff to save their work before the outage, and do not add unsupported facts.")
     notice = files["draft.md"].decode()
     require(all(x in notice for x in ("Friday","14:00","16:00","UTC")) and "sav" in notice.lower(), "Notice omitted required facts")
     require("review.md" in files, "Independent review stage missing")
     require(done["ledger"]["calls"] >= 2, "Usage ledger did not record writer and reviewer")
-    print("PASS: real local writing, review, and model usage", flush=True)
+    print("PASS: live writing, review, and model usage", flush=True)
 
 
-def live_procurement(client):
+def live_procurement(client, provider="Local"):
     """A multi-agent decision memo with explicit source constraints and reviewer."""
     required=["North","South","14","28","21","150"]
-    done,files=run(client,name="Supplier selection brief",flow="document",verify=True,corrections=2,checks=required,
+    done,files=run(client,provider=provider,name="Supplier selection brief",flow="document",verify=True,corrections=2,checks=required,
                    goal="Write a procurement decision memo comparing both suppliers against the certification and delivery rules. State North and South, each lead time, the exact order quantity and deadline. Recommend North only if it meets the supplied criteria. Cite the source and do not invent facts.",
                    source="Supplier North: unit price INR 120, minimum order 100 units, lead time 14 days, certified.\nSupplier South: unit price INR 105, minimum order 300 units, lead time 28 days, certification pending.\nProcurement policy: select only certified suppliers. Order quantity is 150 units and delivery deadline is 21 days.")
     answer=files["analysis.md"].decode().split("\n\n## Sources",1)[0]
@@ -174,7 +178,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--complex", action="store_true", help="Add a multi-agent sourced procurement objective to live QA.")
+    parser.add_argument("--cloud", nargs="+", choices=list(models.KEYS),
+                        help="Opt into three synthetic worker objectives per explicitly free-tier provider.")
     args = parser.parse_args()
+    if args.cloud:
+        if args.live or len(set(args.cloud)) != len(args.cloud):
+            parser.error("Use distinct cloud providers separately from local --live.")
+        if os.getenv("ATHENA_PRODUCTION") == "1" or os.getenv("ATHENA_SMTP_HOST"):
+            parser.error("Use a disposable QA environment without production or SMTP settings.")
+        for name in args.cloud:
+            if name not in models.available() or models.reservation(name) != 0:
+                parser.error(f"{name} unavailable or not explicitly configured as free tier.")
     if not os.environ.get("ATHENA_TEST_DATABASE_URL"):
         parser.error("Run through scripts/qa-local.sh with a disposable PostgreSQL database.")
     os.environ["ATHENA_OFFLINE"] = "1"
@@ -188,6 +202,17 @@ def main():
             require(client.get("/healthz").is_success, "Studio readiness failed")
             post(client,"auth/register",email="acceptance@example.invalid",password="acceptance-test-only")
             deterministic(client)
+            if args.cloud:
+                os.environ["ATHENA_OFFLINE"] = "0"
+                failures = []
+                for provider in args.cloud:
+                    for case in (live_document, live_writing, live_procurement):
+                        try:
+                            case(client, provider)
+                        except AssertionError:
+                            failures.append(f"{provider} {case.__name__}")
+                if failures:
+                    raise SystemExit("Cloud worker checks failed: " + ", ".join(failures))
             if args.live:
                 live_preflight()
                 failures=[]

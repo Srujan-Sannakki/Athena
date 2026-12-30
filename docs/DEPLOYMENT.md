@@ -204,3 +204,12 @@ structured extraction can qualify the assisted path. The harness checks every qu
 source number before computing the order in Python. A passing assisted path applies only
 to this benchmark. It does not validate unaided model arithmetic or automatically correct
 ordinary Studio drafts.
+
+For a cloud worker rehearsal, use a clean test environment with a disposable PostgreSQL
+and pgvector ATHENA_TEST_DATABASE_URL, no SMTP or production credentials and only the
+test provider's key and explicitly confirmed free-tier setting. Run
+`.venv/bin/python -m scripts.qa_objectives --cloud Gemini` (or another configured
+free-tier provider). Each selected provider can receive three synthetic tasks with at
+most eight model calls each. This uses the API, approval, PostgreSQL queue, review and
+download path. The local QA launcher intentionally strips cloud credentials. Never set
+the free-tier flag to bypass a paid reservation.
