@@ -189,3 +189,18 @@ failed checks; unresolved upstream advisories need documented risk review.
 
 See [private Python runner](RUNNER.md) for the opt-in mTLS overlay and staging validation.
 The default stack keeps execution disabled.
+
+Run `ATHENA_LOCAL_READ_TIMEOUT=180 .venv/bin/python -m scripts.qa_matrix --providers Local`
+for synthetic procurement, incident handover, embedding and warehouse reconciliation checks.
+For cloud acceptance select configured names such as `--providers Gemini OpenAI Claude`
+and pass `--max-reserved-paise N` for a total of up to six calls per provider.
+Zero requires explicit free-tier configuration for every cloud provider. The adapter benchmark
+uses synthetic data and direct provider calls outside the Studio ledger. Reservations do not cap
+actual billing. A missing credential or insufficient combined budget stops preflight.
+Run the full worker suite separately with `bash scripts/qa-local.sh --live --extended`.
+
+The warehouse case records direct arithmetic separately. When it fails, one additional
+structured extraction can qualify the assisted path. The harness checks every quantity and
+source number before computing the order in Python. A passing assisted path applies only
+to this benchmark. It does not validate unaided model arithmetic or automatically correct
+ordinary Studio drafts.

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from scripts import qa_matrix
 from studio import engine, models, remote_runner, sandbox
 
 
@@ -46,3 +47,21 @@ class DeploymentTests(unittest.TestCase):
                                ("ATHENA_SANDBOX_SECONDS","31")]:
                 with patch.dict(os.environ, {key:value}), self.assertRaises(ValueError):
                     remote_runner.validate_worker()
+
+    def test_provider_budget(self):
+        with patch.object(models,"available",return_value=["Gemini","Claude"]), patch.object(models,"reservation",return_value=3):
+            self.assertEqual(qa_matrix.preflight(["Gemini","Claude"],36), {"Gemini":3,"Claude":3})
+            for providers, budget in [(["Gemini","Claude"],35), (["Gemini","Gemini"],36), (["OpenAI"],99)]:
+                with self.assertRaises(ValueError):
+                    qa_matrix.preflight(providers,budget)
+
+    def test_reconciliation_requires_correct_values_and_citations(self):
+        answer="Available: 114 [1] [2]\nCartons: 8 [3]\nFinal: 210 [3]"
+        facts = dict(opening=135,receipt=47,shipment=68,quarantined=9,target=200,carton_size=12,
+                     receipt_source=1,shipment_source=2,target_source=3)
+        with patch.object(models,"complete",side_effect=[("incorrect",1,2),(json.dumps(facts),1,2)]) as call:
+            self.assertTrue(qa_matrix.reconciliation("Local",0))
+            self.assertEqual(call.call_count,2)
+        with patch.object(models,"complete",side_effect=[(answer.replace("210","209"),1,2),
+                                                       (json.dumps(dict(facts,receipt_source=2)),1,2)]):
+            self.assertFalse(qa_matrix.reconciliation("Local",0))
