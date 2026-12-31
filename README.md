@@ -1,58 +1,50 @@
 <p align="center">
-  <img src="docs/assets/athena-banner.png" width="100%" alt="ATHENA — Your goal. Your team. Your control. A Greek goddess sculpture against a purple network of connected nodes.">
-</p>
-
-<h3 align="center">Your goal. Your team. Your control.</h3>
-
-<p align="center">
-  An open-source, goal-driven AI orchestration workspace.<br>
-  Turn a goal into an inspectable team, approve the work, and follow verified results and reviewable drafts.
+  <img src="docs/assets/readme/hero.svg" width="100%" alt="Athena Studio — One idea. A whole team to finish it. Plan the work, approve the team and review the evidence.">
 </p>
 
 <p align="center">
-  <a href="#run-your-first-task"><img alt="Get started" src="https://img.shields.io/badge/GET_STARTED-Quick_start-315ce4?style=for-the-badge"></a>
-  <a href="#interactive-walkthrough"><img alt="Explore an example run" src="https://img.shields.io/badge/EXPLORE-Example_run-087f78?style=for-the-badge"></a>
-  <a href="#how-a-run-works"><img alt="Understand the architecture" src="https://img.shields.io/badge/UNDERSTAND-Architecture-7355c7?style=for-the-badge"></a>
+  <strong>Goal-driven AI orchestration with human approval, durable execution and reviewable evidence.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Srujan-Sannakki/Athena/actions/workflows/checks.yml"><img alt="Athena checks" src="https://github.com/Srujan-Sannakki/Athena/actions/workflows/checks.yml/badge.svg?branch=main"></a>
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-22a06b"></a>
-  <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&logoColor=white">
-  <img alt="API FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white">
-  <a href="docs/STUDIO.md#postgresql-storage"><img alt="PostgreSQL storage" src="https://img.shields.io/badge/Storage-PostgreSQL-4169e1?logo=postgresql&logoColor=white"></a>
-  <a href="docs/STUDIO.md#limits-and-privacy"><img alt="Gemini provider" src="https://img.shields.io/badge/AI-Gemini-4285f4?logo=googlegemini&logoColor=white"></a>
-  <a href="docs/STORIES.md"><img alt="Phase 1 implemented; active development" src="https://img.shields.io/badge/Status-Active_development-7355c7"></a>
+  <a href="LICENSE">MIT license</a> ·
+  Python 3.11+ ·
+  <a href="docs/STUDIO.md#postgresql-storage">PostgreSQL + pgvector</a> ·
+  <a href="docs/RELEASE_READINESS.md">Active development</a> ·
+  <a href="https://github.com/Srujan-Sannakki/Athena/actions/workflows/checks.yml">CI results</a>
 </p>
 
 <p align="center">
+  <a href="#run-your-first-task"><img src="docs/assets/readme/quick-start.svg" width="48%" alt="Start Athena — install and run your first objective"></a>
+  <a href="#interactive-walkthrough"><img src="docs/assets/readme/walkthrough.svg" width="48%" alt="See a run — explore a verified CSV example"></a>
+  <a href="#connect-coding-tools"><img src="docs/assets/readme/integrations.svg" width="48%" alt="Connect your tools — Claude Code, Codex and MCP"></a>
+  <a href="#documentation-and-support"><img src="docs/assets/readme/docs.svg" width="48%" alt="Developer resources — SDK, architecture and deployment"></a>
+</p>
+
+<p align="center">
+  <a href="#command-center">Studio</a> ·
   <a href="#choose-a-starting-point">Use cases</a> ·
+  <a href="#how-a-run-works">Architecture</a> ·
   <a href="#capabilities">Capabilities</a> ·
-  <a href="#explore-the-repository">Source code</a> ·
-  <a href="docs/STUDIO.md#python-sdk">Python SDK</a> ·
-  <a href="docs/README.md">Documentation</a> ·
-  <a href="docs/STORIES.md">Roadmap</a>
+  <a href="#connect-coding-tools">Integrations</a> ·
+  <a href="#documentation-and-support">Support</a>
 </p>
 
 ---
 
 ## Meet Athena
 
-Athena is a local AI orchestration workspace for people who want to coordinate agents and tools without giving up control of the work. Instead of building a separate workflow for every objective, describe what you need, let a configured model propose a compatible team, and review the plan before anything runs.
+Athena coordinates agents and registered tools around an objective. Describe the outcome, inspect a proposed team, and authorize the work. Every approved run retains its plan, progress, tool-specific checks and deliverables.
 
-- **Plan dynamically.** Select agents, registered tools, dependencies and permitted model providers according to the goal. Ask for clarification when information is missing.
-- **Keep control.** Review each proposed task, data exposure and budget reservation before approving its version.
-- **Recover safely.** Inspect failures, propose a revised plan and reuse compatible completed checkpoints after a new approval.
-- **Check the result.** Preserve task records, source references and deterministic verification where the tool supports it. Unverified AI interpretations remain reviewable drafts.
+<p align="center">
+  <img src="docs/assets/readme/command-center.svg" width="100%" alt="Illustration of Athena Studio: command center with run metrics, recent activity, approval queue and navigation. Sample data.">
+</p>
 
-Athena is in active development. Phases 1–5 have local implementation paths; release acceptance is still in progress. It is not a general-purpose autonomous execution sandbox or a hardened hosted service. See [supported capabilities](#capabilities) and the [roadmap and known gaps](docs/STORIES.md).
+| **Plan what matters** | **Control what runs** | **Review the evidence** |
+| --- | --- | --- |
+| Goal-driven planning, clarification and typed task dependencies. | Inspect provider routes, permissions and budgets before approval. | Follow tasks, checkpoints, sources, checks and downloadable results. |
 
-| **For someone trying Athena** | **For someone building with Athena** |
-| :--- | :--- |
-| [Start the workspace →](#run-your-first-task) | [Trace the execution engine →](#how-a-run-works) |
-| [Open the example walkthrough →](#interactive-walkthrough) | [Connect a tool →](docs/STUDIO.md#team-deployment-and-extensions) |
-| [Discover what you can ask →](#choose-a-starting-point) | [Use the Python client →](docs/STUDIO.md#python-sdk) |
-| [Review what's implemented →](docs/STORIES.md) | [Contribute to the project →](CONTRIBUTING.md) |
+> **Project status:** active development. Athena is designed for local use with production deployment configuration available. The [release-readiness report](docs/RELEASE_READINESS.md) documents validation and remaining launch gates. A passing check does not mean every AI-generated result is correct.
 
 ## Run your first task
 
@@ -105,9 +97,9 @@ SQLite is no longer a runtime option. The local launcher imports the old Studio 
 <details>
 <summary><b>Accounts, access and the original dashboard</b></summary>
 
-Studio supports local email-and-password accounts. Email is used as a local username, without mailbox verification. Google sign-in is not currently implemented.
+Studio supports email-and-password accounts and optional Google sign-in. When SMTP is configured, new local accounts must verify their email with a six-digit code; password recovery uses an emailed link. Google OAuth and SMTP require operator configuration. Team mode is separate from personal accounts.
 
-- [Account registration, recovery and sessions](docs/STUDIO.md#account-and-access)
+- [Account registration, recovery and Google sign-in](docs/STUDIO.md#optional-google-sign-in-and-verified-email)
 - [Operator-managed team access](docs/STUDIO.md#team-deployment-and-extensions)
 - [Original dashboard and command-line interface](docs/legacy.md)
 
@@ -122,13 +114,13 @@ work, pending reviews and completed runs, search by objective, inspect task
 performance, and explore the enabled tool catalog in Agent directory. Select an
 individual run to view its dependency graph, budget reservations, recorded
 token usage, task checkpoints and execution log. Dark and light themes are
-available in the header.
+available in the header. Athena Support offers searchable self-service help and documentation links from the workspace and public welcome screen.
 
 [Studio guide →](docs/STUDIO.md#command-center)
 
 ## Interactive walkthrough
 
-**Follow a real supported workflow without leaving GitHub.** Click each stage to reveal the sample inputs, the agent team, the expected outputs or the verification checks. To execute it yourself, use the guided example in Studio.
+**Follow a supported workflow right here in the README.** Expand each stage to inspect the sample inputs, the team, the expected outputs and the verification checks. To execute it yourself, use the guided example in Studio.
 
 <details open>
 <summary><b>01 · Objective — describe the result</b></summary>
@@ -262,6 +254,15 @@ Custom integrations include operator-configured read-only HTTPS GET or limited J
 
 ## How a run works
 
+<p align="center">
+  <img src="docs/assets/readme/workflow.svg" width="100%" alt="Objective, plan, human approval, execute, review; PostgreSQL and pgvector persist the records.">
+</p>
+
+The orchestrator proposes work. The execution engine enforces the approved plan, permissions, dependencies and budget reservations.
+
+<details>
+<summary><b>Explore the full execution graph</b></summary>
+
 ```mermaid
 flowchart TD
     A["User objective"] --> P["Goal-driven orchestrator"]
@@ -282,7 +283,9 @@ flowchart TD
     C -.-> S
 ```
 
-The orchestrator proposes work; the execution engine enforces permissions, version approval, dependencies and configured reservations. The model cannot grant itself new tools or permissions.
+The model cannot grant itself new tools or permissions.
+
+</details>
 
 <details>
 <summary><b>Architecture layers — follow a request to the database</b></summary>
@@ -301,6 +304,54 @@ The orchestrator proposes work; the execution engine enforces permissions, versi
 [Full architecture documentation →](docs/architecture.md)
 
 </details>
+
+## Workspace memory
+
+<p align="center">
+  <img src="docs/assets/readme/memory.svg" width="100%" alt="Workspace notes and preferences can be saved, semantically retrieved with pgvector and used as planning context when permitted.">
+</p>
+
+Save preferences and relevant notes in a workspace. When configured and permitted, semantic memory retrieval can provide related context for future objectives. Memory does not approve work, prove correctness or guarantee improvement.
+
+[Memory guide](docs/STUDIO.md#workspace-memory) · [Model performance and selection](docs/STUDIO.md#model-performance-and-selection)
+
+## Connect coding tools
+
+<p align="center">
+  <img src="docs/assets/readme/clients.svg" width="100%" alt="Claude Code, Codex and the Python SDK connect to Athena through scoped keys or its local API.">
+</p>
+
+Coding clients can propose objectives and retrieve permitted results using scoped, revocable connection keys. Plans still need human approval in Studio. Direct model reviews, when enabled, use separate permissions and consume the configured provider budget.
+
+1. Open **Integrations** in Studio as a workspace administrator.
+2. Create a separate connection key for the client and select only the necessary permissions.
+3. Run the setup helper from the Athena repository.
+
+<details>
+<summary><b>Claude Code</b></summary>
+
+```bash
+bash scripts/connect.sh claude
+python3 integrations/athena/server.py check claude
+```
+
+Start a new Claude Code session and use `/athena:plan` to submit an objective. Approve it in Athena before execution.
+
+</details>
+
+<details>
+<summary><b>Codex and other MCP clients</b></summary>
+
+```bash
+bash scripts/connect.sh codex
+python3 integrations/athena/server.py check codex
+```
+
+For a generic stdio client, use the connector's setup instructions and configure the local MCP server. Never paste the connection key into prompts or commit it to source control.
+
+</details>
+
+[Complete MCP connection guide](docs/STUDIO.md#connect-coding-tools-mcp) · [Python SDK](docs/STUDIO.md#python-sdk) · [Connection source](integrations/athena/)
 
 ## Capabilities
 
@@ -350,7 +401,7 @@ Provider credentials and live compatibility must be validated in the user's envi
 <details>
 <summary><b>Workspace automation and access</b></summary>
 
-- Local email accounts, password recovery and workspace isolation.
+- Email accounts, optional Google OAuth, configured email verification and recovery, and workspace isolation.
 - Team roles, comments and operator-managed membership.
 - Saved templates, explicit preferences and snapshot-based scheduled runs.
 - Authenticated webhook triggers and limited read-only extensions.
@@ -374,7 +425,7 @@ This is primarily a local workspace. Remote deployment needs appropriate hardeni
 <details>
 <summary><b>Run the project checks</b></summary>
 
-The public-release CI run passed **116 automated tests**, including PostgreSQL integration, concurrent task claiming and storage migration. The live CI badge above reports the latest result. AI workflow tests use controlled model responses; these do not guarantee live-provider availability or output quality.
+The [release-readiness report](docs/RELEASE_READINESS.md) records hosted extended QA and remaining validation. The live CI badge above reports the latest branch checks. Controlled model responses in tests do not guarantee live-provider availability or output quality.
 
 With Python and Node.js installed, from the repository root:
 
@@ -384,7 +435,7 @@ python3 -m venv .venv
 bash scripts/check.sh
 ```
 
-PostgreSQL integration tests require a reachable test database configured with `ATHENA_TEST_DATABASE_URL`. GitHub Actions provisions PostgreSQL 17 automatically. The standard local run skips tests that need this database when it is not configured.
+Full checks require a disposable PostgreSQL database with pgvector configured through `ATHENA_TEST_DATABASE_URL`. Hosted CI provisions a test database. For explicitly limited local checks, run `bash scripts/check.sh --unit-only`; database integration tests are then skipped.
 
 [GitHub Actions history](https://github.com/Srujan-Sannakki/Athena/actions) · [Contributing guide](CONTRIBUTING.md)
 
@@ -413,6 +464,21 @@ client.close()
 The example creates a pending plan; it does not approve or execute it. See the [complete SDK example](docs/STUDIO.md#python-sdk) to approve a specific plan, wait for execution and download the result.
 
 </details>
+
+## Documentation and support
+
+| Resource | Where to start |
+| --- | --- |
+| **User guide** | [Studio documentation](docs/STUDIO.md) — accounts, objectives, memory, providers and tools. |
+| **Quick start** | [Guided examples](examples/README.md) — try a local run without an AI API key. |
+| **Developer guide** | [Architecture](docs/architecture.md) · [Python SDK](docs/STUDIO.md#python-sdk) · [MCP](docs/STUDIO.md#connect-coding-tools-mcp) |
+| **Deployment** | [Production deployment](docs/DEPLOYMENT.md) · [Isolated runner](docs/RUNNER.md) |
+| **Release status** | [Readiness and remaining gates](docs/RELEASE_READINESS.md) · [User stories](docs/STORIES.md) |
+| **Security** | [Security policy](SECURITY.md) · [System audit](docs/SECURITY_AUDIT.md) |
+| **Issues & ideas** | [GitHub Issues](https://github.com/Srujan-Sannakki/Athena/issues) |
+| **Support** | Open Athena Studio and select **Support** for searchable help. |
+
+Report reproducible problems with synthetic input, the affected commit and the error. Report security concerns privately using the security policy, never in a public issue.
 
 ## Contributing
 

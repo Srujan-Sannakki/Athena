@@ -21,7 +21,7 @@ for file in files:
             headings = re.findall(r"^#+ (.+)$", path.read_text(encoding="utf-8"), re.M)
             if anchor not in {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}:
                 errors.append(f"{file.name} links to missing heading {target}")
-for path in [*root.glob("docs/assets/*.svg"), *root.glob("web/studio/*.svg")]:
+for path in [*root.glob("docs/assets/**/*.svg"), *root.glob("web/studio/*.svg")]:
     ET.parse(path)
 if errors:
     raise SystemExit("\n".join(errors))
