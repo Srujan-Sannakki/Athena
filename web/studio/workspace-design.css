@@ -1,0 +1,317 @@
+/* Studio design system. Scoped to the signed-in workspace; the welcome and
+   authentication scenes keep their own typography and visual language. */
+#workspace,
+body > :is(#googleLinkDialog,#verifyEmailDialog,#deleteAccountDialog) {
+  --type-caption:12px;
+  --type-body:16px;
+  --type-section:24px;
+  --type-display:32px;
+  --s1:8px;
+  --s2:16px;
+  --s3:24px;
+  --s4:32px;
+  --s5:40px;
+  --s6:48px;
+  --s8:64px;
+  --glass-page:#100d1c;
+  --glass-rail:linear-gradient(165deg,#211730eb,#151020f7 64%);
+  --glass-chrome:#171122dc;
+  --glass-surface:linear-gradient(145deg,#2a203ce3,#1c1629df 72%);
+  --glass-raised:linear-gradient(145deg,#352747f2,#21182fef);
+  --glass-recess:#151020c9;
+  --glass-stroke:#6b537b65;
+  --glass-highlight:#e6c6ff16;
+  --glass-shadow:0 12px 32px #08051138;
+  --ambient-violet:#8f5dc530;
+  --ambient-blue:#505d9c25;
+  --ambient-rose:#d98fa817;
+  --surface-light:#c6a0f513;
+  --ink:#f6f1ff;
+  --muted:#bdb0d6;
+  --quiet:#d9cce7;
+  --mission-border:var(--glass-stroke);
+  --mission-surface:#21182e;
+  --workspace-panel:var(--mission-surface);
+  color:var(--ink);
+  font:400 var(--type-body)/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+:root[data-theme=light] #workspace,
+:root[data-theme=light] body > :is(#googleLinkDialog,#verifyEmailDialog,#deleteAccountDialog) {
+  --glass-page:#f5f1f9;
+  --glass-rail:linear-gradient(165deg,#fffefaef,#f2ebf9ee);
+  --glass-chrome:#fcf9ffdc;
+  --glass-surface:linear-gradient(145deg,#ffffffd9,#f6f0fbed);
+  --glass-raised:linear-gradient(145deg,#fffffff7,#eee6f8ef);
+  --glass-recess:#ede5f5cc;
+  --glass-stroke:#cbbbdce0;
+  --glass-highlight:#ffffffd9;
+  --glass-shadow:0 12px 32px #4b286a0d;
+  --ambient-violet:#a77dd237;
+  --ambient-blue:#91a1e628;
+  --ambient-rose:#efa9be28;
+  --surface-light:#b28cce16;
+  --ink:#2b193b;
+  --muted:#6a557f;
+  --quiet:#564267;
+  --mission-surface:#f9f5fc;
+}
+/* Exactly four text roles. These explicit, scoped size declarations normalize
+   the older component CSS, including dynamically generated run cards. SVG
+   diagram labels retain their own coordinate-space sizing. */
+#workspace :where(*:not(svg,svg *)),
+body > :is(#googleLinkDialog,#verifyEmailDialog,#deleteAccountDialog) :where(*:not(svg,svg *)) {
+  font-size:var(--type-body)!important;
+}
+#workspace :is(small,code,.small,.nav-caption,.recent h2,#role,#waiting,.online,.eyebrow,
+  .metric-top,.metric-top span,.live-label,.panel-heading p,.text-action,.run-table-head span,
+  .status-pill,.run-date,.run-date span,.health-value,.mission-loading,.counter,.retention,
+  .tool-ports small,.integration-chip,.directory-top code,#toolCount,#modelBadge,
+  #missionReviewCount,#missionFilters button,#runFilter,.run-name small,.graph-legend span,
+  .event-kind,.event-time,#eventCount,.profile-status,.brand span,.guide-jump),
+body > :is(#googleLinkDialog,#verifyEmailDialog,#deleteAccountDialog) :is(small,.small,code) {
+  font-size:var(--type-caption)!important;
+}
+#workspace :is(h2,.brand,#studioGuideContext),
+body > :is(#googleLinkDialog,#verifyEmailDialog,#deleteAccountDialog) h2 {
+  font-size:var(--type-section)!important;
+  line-height:1.25;
+}
+#workspace :is(h1,#missionTitle,#editorTitle,.metric-card strong,.profile-avatar) {
+  font-size:var(--type-display)!important;
+  line-height:1.15;
+}
+#workspace :is(.detail-metric strong,#studioGuideTitle) {
+  font-size:var(--type-section)!important;
+}
+#workspace :is(.recent h2,.nav-caption) {font-size:var(--type-caption)!important}
+#workspace :is(.directory-card h2,.profile-setting-row h3,.integration-client h3,#marketplace .card b,#studioGuide .guide-topic summary) {
+  font-size:var(--type-body)!important;
+  font-family:Inter,system-ui,sans-serif;
+  font-weight:600;
+}
+#workspace #workspaceToasts .workspace-toast {font-size:var(--type-body)!important}
+#workspace :is(h1,h2,#editorTitle,#studioGuideContext) {letter-spacing:-.035em}
+#workspace :is(.metric-card strong,.detail-metric strong) {
+  font-family:Inter,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  font-weight:600;
+  letter-spacing:-.045em;
+  overflow-wrap:anywhere;
+}
+#workspace :is(input,select,textarea,button,.button,.attach) {font-family:Inter,system-ui,sans-serif}
+#workspace :is(code,pre) {font-family:ui-monospace,SFMono-Regular,monospace}
+#workspace :is(.run-name b,.review-run b,.queue-copy b,.health-row b) {font-weight:600;overflow-wrap:anywhere}
+#workspace :is(.panel-heading p,.workspace-intro p,.mission-copy p,.page-intro p,.integration-note,.health-row small) {color:var(--muted)}
+
+/* Level zero: quiet ambient light behind the entire work area. */
+#workspace {--rail:256px;background:var(--glass-page)}
+:root[data-theme=light] #workspace > main,
+#workspace > main {
+  min-height:100dvh;
+  background:
+    radial-gradient(ellipse at 90% 0%,var(--ambient-violet),transparent 50%),
+    radial-gradient(ellipse at 9% 85%,var(--ambient-blue),transparent 53%),
+    radial-gradient(ellipse at 78% 98%,var(--ambient-rose),transparent 45%),
+    var(--glass-page);
+}
+#workspace > main > article,
+#workspace > main:has(#commandCenter:not([hidden])) > article {
+  width:calc(100% - 2 * var(--s4));
+  max-width:1440px;
+  padding:var(--s4) 0 var(--s8);
+}
+#workspace #sidebar {padding:0 var(--s2)}
+:root[data-theme=light] #workspace #sidebar,#workspace #sidebar {background:var(--glass-rail);border-color:var(--glass-stroke)}
+#workspace .brand {min-height:var(--s8);padding:0 var(--s1);gap:var(--s1);margin:var(--s1) 0 var(--s2)}
+#workspace #sidebar nav {gap:var(--s1)}
+#workspace #sidebar nav button {min-height:var(--s6);padding:var(--s1) var(--s2);gap:var(--s1);border-radius:var(--s1)}
+#workspace .nav-caption {margin:var(--s2) var(--s2) 0;letter-spacing:.1em}
+#workspace #new {margin:0 0 var(--s1)}
+#workspace .recent {margin-top:var(--s3);padding-top:var(--s2);min-height:64px}
+#workspace .recent h2 {margin:0 var(--s2) var(--s1)}
+#workspace #runs button {padding-top:var(--s1);padding-bottom:var(--s1);line-height:1.45}
+#workspace #sidebar footer {padding:var(--s2) 0}
+#workspace #sidebar footer button:not(.profile) {min-height:var(--s5);padding:var(--s1);gap:var(--s1)}
+#workspace .account-card {gap:var(--s1);padding:var(--s1);margin-top:var(--s1);background:var(--glass-surface);border-radius:var(--s2)}
+#workspace #sidebar #profileSettings {flex-basis:var(--s5);width:var(--s5);height:var(--s5);min-height:var(--s5);border-radius:var(--s1)}
+#workspace > main > header {height:var(--s8);gap:var(--s2);padding:0 var(--s4);border-color:var(--glass-stroke);backdrop-filter:blur(16px)}
+:root[data-theme=light] #workspace > main > header,#workspace > main > header {background:var(--glass-chrome)}
+#workspace > main > header button {width:var(--s5);height:var(--s5);border-radius:var(--s1)}
+#workspace > main > header #theme {width:80px;flex-basis:80px;height:40px}
+
+/* Level one: translucent cards with a sharp inner light and a soft shadow.
+   Level two: focused hero, controls and dialogs. No filter on each scrolling
+   card, so ambient animation remains inexpensive on smaller devices. */
+#workspace :is(.workspace-panel,.command-panel,.metric-card,.composer,.settings,.directory-card,
+  .profile-panel,.profile-overview,.detail-metric,.task,.card,.graph-panel,#editor,
+  #questionCard,#delivery:not(:empty),#controls,#comments) {
+  background:radial-gradient(ellipse at var(--glint-x,var(--spot-x,85%)) var(--glint-y,var(--spot-y,0%)),var(--surface-light),transparent 56%),var(--glass-surface);
+  border-color:var(--glass-stroke);
+  border-radius:var(--s2);
+  box-shadow:inset 0 1px var(--glass-highlight),var(--glass-shadow);
+}
+#workspace :is(.workspace-panel,.command-panel,.composer,.settings,.directory-card,.profile-panel,.profile-overview,.task,.card,#editor,#questionCard,#comments) {padding:var(--s3)}
+#workspace :is(#commandCenter .command-panel,#commandCenter .metric-card,#detail .detail-metric,#detail .task,#profilePage .profile-panel,#profilePage .profile-overview,#marketplace .card,#nodes .card,#create .composer,#create .settings) {padding:var(--s3)}
+#workspace :is(.mission-hero,.workspace-intro,#agentDirectory .page-intro,#profilePage .page-intro) {
+  padding:var(--s4);
+  margin:0 0 var(--s3);
+  border-radius:var(--s3);
+  background:radial-gradient(ellipse at 90% 0%,var(--ambient-violet),transparent 64%),var(--glass-raised);
+  border:1px solid var(--glass-stroke);
+  box-shadow:inset 0 1px var(--glass-highlight),var(--glass-shadow);
+}
+#workspace #commandCenter .mission-hero {min-height:208px;align-items:center}
+#workspace #commandCenter .mission-copy p {margin:var(--s2) 0 var(--s3);line-height:1.55}
+#workspace #commandCenter #missionTitle {color:var(--ink);letter-spacing:-.04em}
+#workspace #commandCenter .mission-celestial::after {
+  background:linear-gradient(90deg,var(--mission-surface) 0%,color-mix(in srgb,var(--mission-surface) 88%,transparent) 34%,transparent 76%);
+}
+#workspace #commandCenter #missionMotion {right:var(--s2);bottom:var(--s2);width:var(--s4);height:var(--s4)}
+#workspace .workspace-intro p,#workspace #agentDirectory .page-intro p,#workspace #profilePage .page-intro p {margin:var(--s1) 0 0}
+#workspace :is(.mission-section-heading,.panel-heading,.section-heading,.directory-toolbar,.run-filters) {gap:var(--s2);margin-bottom:var(--s2)}
+#workspace :is(.workspace-panel>h2,.panel-heading h2) {margin:0 0 var(--s1)}
+#workspace .panel-heading p {margin:0}
+#workspace :is(.command-metrics,.detail-metrics,.mission-grid,.objective-layout,.queue-layout,.integration-grid,#directoryGrid,#marketplace,#nodes,#quick,#gallery,#graph,#ruleTools) {
+  gap:var(--s2);
+}
+#workspace #commandCenter :is(.command-metrics,.mission-grid) {gap:var(--s2);margin-bottom:var(--s3)}
+#workspace #commandCenter .metric-card {min-height:128px;padding:var(--s2);gap:var(--s1)}
+#workspace #commandCenter .metric-top {font-weight:600;justify-content:space-between;gap:var(--s1)}
+#workspace #commandCenter .metric-icon {width:var(--s4);height:var(--s4);border-radius:var(--s1)}
+#workspace #commandCenter .metric-card[aria-pressed=true] {
+  border-color:var(--accent);
+  background:radial-gradient(ellipse at 100% 0%,var(--ambient-violet),transparent 65%),var(--glass-raised);
+  box-shadow:inset 0 1px var(--glass-highlight),0 0 24px var(--surface-light);
+}
+#workspace #commandCenter .mission-review {border-color:color-mix(in srgb,var(--warning) 28%,var(--glass-stroke))}
+#workspace #commandCenter .metric-placeholder {min-height:128px;border-radius:var(--s2)}
+#workspace :is(.health-row,.review-run,.performance-row,.integration-client,.integration-row,.profile-setting-row) {padding-block:var(--s2);gap:var(--s1)}
+#workspace #commandCenter .health-value {white-space:normal;text-align:right;overflow-wrap:anywhere;max-width:45%}
+#workspace #commandCenter .run-table-row {padding:var(--s2) var(--s1);gap:var(--s1)}
+#workspace #commandCenter .run-table-head {padding:var(--s1);gap:var(--s1)}
+#workspace :is(.distribution-legend,.integration-grid form,.integration-permissions,.guide-topic-body) {gap:var(--s2)}
+#workspace .distribution-track {height:var(--s1);margin:var(--s1) 0 var(--s2)}
+#workspace :is(.health-icon,.run-symbol,.panel-icon,.tile) {width:var(--s4);height:var(--s4);border-radius:var(--s1)}
+#workspace :is(.status-pill,.integration-chip) {padding:4px var(--s1);gap:4px;line-height:1.4}
+#workspace #commandCenter .text-action {padding:var(--s1);min-height:var(--s5)}
+#workspace :is(.search-control,#libraryTabs,#missionFilters,.tool-ports,.editor-add,#shelf .row,#memoryList .card,#diagram) {
+  background:var(--glass-recess);
+  border-color:var(--glass-stroke);
+  box-shadow:inset 0 1px 4px #09051010;
+  border-radius:var(--s1);
+}
+#workspace :is(input:not([type=checkbox]):not([type=file]),select,textarea) {background-color:var(--glass-recess);border-color:var(--glass-stroke);border-radius:var(--s1);padding:var(--s1) var(--s2)}
+#workspace :is(input,select,textarea) {min-height:var(--s5)}
+#workspace :is(input[type=checkbox],input[type=file]) {min-height:0}
+#workspace .search-control {padding:0 var(--s2)}
+#workspace .search-control input {background:transparent;padding:var(--s1) 0}
+#workspace #goal {padding:8px 12px;background:var(--glass-recess);border:1px solid var(--glass-stroke);border-radius:var(--s2)}
+#workspace #create .toolbar {gap:var(--s1);margin-top:var(--s2);padding-top:var(--s2)}
+#workspace :is(.primary,#commandNew,#store,#memorySave,#ruleSave) {min-height:var(--s6);padding:var(--s1) var(--s2);border-radius:var(--s1);font-weight:650}
+#workspace :is(.settings .triple,.settings .grid,#nodes .grid,.alternatives,.editor-actions,.memory-search,.integration-actions,.integration-permissions label,.integration-scopes) {gap:var(--s1)}
+#workspace #create .alternatives {margin:var(--s2) 0 var(--s3)}
+#workspace #create .alternatives button {padding:var(--s1);border-radius:var(--s1)}
+#workspace #quick button,#workspace #gallery button {padding:var(--s2);gap:var(--s1);min-height:112px;border-radius:var(--s2);background:var(--glass-surface);border-color:var(--glass-stroke)}
+#workspace #libraryTabs {padding:var(--s1);gap:var(--s1);margin-bottom:var(--s3)}
+#workspace #libraryTabs button {min-height:var(--s5);border-radius:var(--s1)}
+#workspace .library-pane > .workspace-panel,#workspace #profilePage .profile-panel {margin:0 0 var(--s2)}
+#workspace #profilePage .profile-overview {margin:0 0 var(--s2)}
+#workspace #profilePage .profile-avatar {width:var(--s8);height:var(--s8)}
+#workspace #detail #controls {gap:var(--s1);padding:var(--s2)}
+#workspace #detail .detail-metric {padding:var(--s2);gap:var(--s1)}
+#workspace #detail .task {border-left-width:3px}
+#workspace #detail #status {padding-top:var(--s2)}
+#workspace #detail #overview>.card {padding:var(--s3)}
+#workspace #marketplace .card {max-width:none;gap:var(--s2);min-height:208px}
+#workspace #marketplace .card p {margin:0}
+#workspace #editor {margin-top:var(--s3)}
+#workspace #nodes {margin-block:var(--s2)}
+#workspace #nodes .head {gap:var(--s1);padding-bottom:var(--s1)}
+#workspace #nodes label {line-height:1.5}
+#workspace #queue .queue-item {padding:var(--s2) 0;gap:var(--s1)}
+#workspace #queue .queue-copy {gap:var(--s1)}
+#workspace #integrationsPage .integration-client .tile {background:var(--accent-soft);color:var(--accent)}
+#workspace #integrationsPage .integration-card form {gap:var(--s2);margin-top:var(--s2)}
+#workspace #integrationsPage fieldset {padding:var(--s2);gap:var(--s2);border-radius:var(--s2)}
+#workspace #integrationsPage .integration-client {gap:var(--s2)}
+#workspace #integrationsPage .integration-card p {line-height:1.6}
+#workspace #integrationsPage .integration-note {margin-top:var(--s3)}
+#workspace #studioGuide[open],#workspace #inspect[open],
+body > :is(#googleLinkDialog,#verifyEmailDialog,#deleteAccountDialog)[open] {
+  background:var(--glass-raised);
+  border-color:var(--glass-stroke);
+  box-shadow:inset 0 1px var(--glass-highlight),0 24px 64px #08051065;
+  backdrop-filter:blur(16px);
+}
+#workspace #studioGuide .guide-header,#workspace #studioGuide #studioGuideScroll {padding:var(--s3)}
+#workspace #studioGuide .guide-topic {margin-bottom:var(--s1);background:var(--glass-recess)}
+#workspace #studioGuide .guide-topic summary {padding:var(--s2)}
+#workspace #studioGuide .guide-topic-body {padding:0 var(--s2) var(--s2)}
+#workspace #workspaceToasts .workspace-toast {padding:var(--s2);gap:var(--s1);border-radius:var(--s2);background:var(--glass-raised)}
+#workspace :is(button,a,input,select,textarea,summary):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+
+/* The same spacing and type roles are retained across breakpoints. */
+@media(max-width:1200px) {
+  #workspace > main > article,#workspace > main:has(#commandCenter:not([hidden])) > article {width:calc(100% - 2 * var(--s3))}
+  #workspace :is(#commandCenter .command-panel,#create .composer,#create .settings,#nodes .card,#marketplace .card,.directory-card) {padding:var(--s2)}
+}
+@media(min-width:971px) and (max-width:1150px) {
+  #workspace {--rail:224px}
+  #workspace #sidebar {padding-inline:var(--s1)}
+  #workspace #sidebar nav button {padding-inline:var(--s1)}
+  #workspace .command-metrics,#workspace .detail-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:970px) {
+  #workspace #sidebar {width:min(272px,88vw)}
+  #workspace > main > header {padding-inline:var(--s2);gap:var(--s1)}
+}
+@media(max-width:720px) {
+  #workspace .command-metrics,#workspace .detail-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #workspace :is(#commandCenter .mission-grid,#directoryGrid,#marketplace,#nodes,#graph) {gap:var(--s2)}
+}
+@media(max-width:600px) {
+  #workspace > main > article,#workspace > main:has(#commandCenter:not([hidden])) > article {
+    width:calc(100% - 2 * var(--s2));padding:var(--s2) 0 var(--s6);
+  }
+  #workspace > main > header {height:var(--s8);padding:0 var(--s2);gap:var(--s1)}
+  #workspace :is(#commandCenter .mission-hero,.workspace-intro,#agentDirectory .page-intro,#profilePage .page-intro) {padding:var(--s3) var(--s2);border-radius:var(--s2);margin-bottom:var(--s3)}
+  #workspace #commandCenter .mission-hero {min-height:224px}
+  #workspace #commandCenter .mission-copy {max-width:100%;padding-right:var(--s1)}
+  #workspace #commandCenter .mission-copy p {margin:var(--s1) 0 var(--s2)}
+  #workspace #commandCenter .mission-celestial {opacity:.62}
+  #workspace #commandCenter #commandMetrics {gap:var(--s1)}
+  #workspace #commandCenter .metric-card {min-height:128px;padding:var(--s2)}
+  #workspace #commandCenter .metric-top {align-items:flex-start}
+  #workspace #commandCenter .metric-icon {width:var(--s3);height:var(--s3)}
+  #workspace #commandCenter .mission-grid {gap:var(--s2)}
+  #workspace #commandCenter .command-panel,#workspace :is(.workspace-panel,.directory-card,#create .composer,#create .settings,#profilePage .profile-panel,.task,#detail .task,#detail #overview>.card) {padding:var(--s2)}
+  #workspace #commandCenter .mission-section-heading {flex-wrap:wrap;gap:var(--s1)}
+  #workspace #commandCenter .live-label {margin-left:auto}
+  #workspace #commandCenter .run-filters {gap:var(--s1)}
+  #workspace #commandCenter #runFilter {width:112px}
+  #workspace #create .toolbar .attach {font-size:var(--type-caption)!important;padding:var(--s1);gap:var(--s1)}
+  #workspace #create .toolbar #preview {padding:var(--s1);min-width:0}
+  #workspace #create .toolbar .counter {display:none}
+  #workspace #marketplace,#workspace #ruleTools {grid-template-columns:1fr}
+  #workspace #profilePage .profile-avatar {width:var(--s6);height:var(--s6)}
+  #workspace #detail .detail-metric {padding:var(--s1)}
+  #workspace #detail #controls {padding:var(--s2)}
+  #workspace #workspaceToasts {right:var(--s2);bottom:var(--s2);width:calc(100% - 2 * var(--s2))}
+  #workspace #studioGuide .guide-header,#workspace #studioGuide #studioGuideScroll {padding:var(--s2)}
+}
+@media(max-height:820px) {
+  #workspace .brand {min-height:56px;margin-bottom:var(--s1)}
+  #workspace #sidebar nav {gap:0}
+  #workspace #sidebar nav button {min-height:var(--s5)}
+  #workspace .nav-caption {margin-top:var(--s1)}
+  #workspace .recent {margin-top:var(--s2);padding-top:var(--s1);min-height:56px}
+  #workspace #sidebar footer {padding-block:var(--s1)}
+}
+@media(prefers-reduced-transparency:reduce) {
+  :root[data-theme=light] #workspace > main > header,:root[data-theme=light] #workspace #sidebar,
+  #workspace > main > header,#workspace #sidebar {background:var(--mission-surface);backdrop-filter:none}
+  #workspace :is(.workspace-panel,.command-panel,.metric-card,.composer,.settings,.directory-card,.profile-panel,.task,.card) {background:var(--mission-surface)}
+}
+@media print {
+  #workspace #inspect[open],#workspace #contents {background:white;color:#111;box-shadow:none;backdrop-filter:none}
+}

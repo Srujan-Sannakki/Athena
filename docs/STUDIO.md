@@ -96,6 +96,13 @@ links to each task card. Use the theme button in the header to switch between
 dark and light mode. The **Studio guide** (question mark) opens contextual instructions
 for the current page, including the active Library tab. Expand a topic or use
 its Find action to focus the relevant control without starting work.
+**Support** is available from the public welcome page, workspace navigation
+and the Studio guide. Search help topics by account, workspace or developer
+category, follow the relevant documentation, or open the repository's issue
+tracker. Support is self-service: searches run in the browser and no support
+chat, ticket delivery or model call occurs. For sensitive security reports,
+follow the [private reporting policy](../SECURITY.md) instead of creating a
+public issue.
 Select **New objective** to design a run.
 
 ## First runs

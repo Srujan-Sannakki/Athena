@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><link rel="stylesheet" href="welcome.css"><link rel="stylesheet" href="mission.css?v=workspace-5"><link rel="stylesheet" href="workspace-ui.css?v=workspace-4"><link rel="stylesheet" href="guide.css?v=1"><link rel="stylesheet" href="integrations.css"><script defer src="interface.js?v=workspace-6"></script><script defer src="login.js"></script><script defer src="welcome.js"></script><script defer src="command.js?v=workspace-5"></script><script defer src="mission.js?v=workspace-3"></script><script defer src="workspace-ui.js?v=workspace-3"></script><script defer src="guide.js?v=2"></script><script defer src="integrations.js"></script><script defer src="studio.js?v=workspace-7"></script>
+<title>Athena · Command Center</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="command.css"><link rel="stylesheet" href="login.css"><link rel="stylesheet" href="welcome.css"><link rel="stylesheet" href="mission.css?v=workspace-5"><link rel="stylesheet" href="workspace-ui.css?v=workspace-4"><link rel="stylesheet" href="guide.css?v=1"><link rel="stylesheet" href="integrations.css"><link rel="stylesheet" href="workspace-design.css?v=1"><link rel="stylesheet" href="support.css?v=1"><script defer src="support.js?v=1"></script><script defer src="interface.js?v=workspace-6"></script><script defer src="login.js"></script><script defer src="welcome.js"></script><script defer src="command.js?v=workspace-5"></script><script defer src="mission.js?v=workspace-3"></script><script defer src="workspace-ui.js?v=workspace-3"></script><script defer src="guide.js?v=2"></script><script defer src="integrations.js"></script><script defer src="studio.js?v=workspace-7"></script>
 </head>
 <body>
 <section id="welcome" class="welcome" aria-labelledby="welcomeTitle" hidden>
@@ -12,6 +12,7 @@
       <a class="welcome-nav-detail" href="#welcome-process">How it works</a>
       <a class="welcome-nav-detail" href="#welcome-features">Features</a>
       <a class="welcome-nav-detail" href="#welcome-developers">Developers</a>
+      <button type="button" class="welcome-nav-detail" data-athena-support>Support</button>
       <a class="welcome-header-signin" href="#sign-in" data-welcome-auth="sign-in">Sign in <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
@@ -111,6 +112,9 @@
       <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena"><span class="feature-icon" aria-hidden="true">⌘</span><h3>Source code</h3><p>Explore the project, implementation and contribution history.</p><span>GitHub <span aria-hidden="true">↗</span></span></a>
       <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md"><span class="feature-icon" aria-hidden="true">▤</span><h3>Studio guide</h3><p>Configure model providers, tools and your local workspace.</p><span>Read documentation <span aria-hidden="true">↗</span></span></a>
       <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/DEPLOYMENT.md"><span class="feature-icon" aria-hidden="true">◇</span><h3>Deployment</h3><p>Review the PostgreSQL, environment and deployment configuration.</p><span>Deployment guide <span aria-hidden="true">↗</span></span></a>
+      <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#connect-coding-tools-mcp"><span class="feature-icon" aria-hidden="true">⌁</span><h3>MCP integrations</h3><p>Connect Claude Code, Codex and other compatible clients with scoped connection keys.</p><span>Connection guide <span aria-hidden="true">↗</span></span></a>
+      <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#python-sdk"><span class="feature-icon" aria-hidden="true">⟨/⟩</span><h3>Python SDK</h3><p>Create objectives, retrieve runs and inspect their results from Python.</p><span>SDK reference <span aria-hidden="true">↗</span></span></a>
+      <a class="welcome-card resource-card" href="https://github.com/Srujan-Sannakki/Athena/blob/main/SECURITY.md"><span class="feature-icon" aria-hidden="true">◈</span><h3>Security</h3><p>Understand deployment boundaries and how to report vulnerabilities privately.</p><span>Security policy <span aria-hidden="true">↗</span></span></a>
     </div>
     <div class="welcome-quickstart" data-welcome-reveal>
       <div class="welcome-card quickstart-card"><h3>Run Studio locally</h3><p>From a configured Athena repository on macOS, launch Studio in offline mode.</p><div class="quickstart-code"><div class="quickstart-code-head"><span>Terminal</span><button class="quickstart-copy" type="button" data-copy="welcomeLocalCommand">Copy</button></div><pre id="welcomeLocalCommand">bash start-studio.sh --offline</pre></div></div>
@@ -128,7 +132,7 @@ finally:
     </div>
   </section>
   <section class="welcome-closing" aria-labelledby="welcomeClosingTitle"><div class="closing-light" aria-hidden="true"><i></i><i></i><i></i></div><div data-welcome-reveal><h2 id="welcomeClosingTitle">What will you<br><em>finish first?</em></h2><a class="welcome-cta" href="#create-account" data-welcome-auth="create-account">Create your account <span aria-hidden="true">→</span></a></div></section>
-  <footer class="welcome-footer"><span>Athena Studio</span><a href="https://github.com/Srujan-Sannakki/Athena">GitHub <span aria-hidden="true">↗</span></a><a href="#welcome-process">How it works</a><a href="#sign-in" data-welcome-auth="sign-in">Sign in</a></footer>
+  <footer class="welcome-footer"><span>Athena Studio</span><a href="https://github.com/Srujan-Sannakki/Athena">GitHub <span aria-hidden="true">↗</span></a><a href="#welcome-process">How it works</a><button type="button" data-athena-support>Support</button><a href="#sign-in" data-welcome-auth="sign-in">Sign in</a></footer>
 </section>
 <div id="gate" hidden>
 <button id="welcomeBack" type="button" hidden>← Back to welcome</button>
@@ -234,6 +238,7 @@ finally:
     <button id="directory" data-icon="network">Agent directory</button>
     <button id="library" data-icon="library">Library</button>
     <button id="integrations" data-icon="link">Integrations</button>
+    <button type="button" id="workspaceSupport" data-athena-support data-icon="help">Support</button>
     <button id="join" hidden data-icon="users">Join workspace</button>
   </nav>
   <div class="recent"><h2>Recent runs</h2><div id="runs"></div></div>
@@ -454,7 +459,7 @@ finally:
 </main>
 <dialog id="studioGuide" aria-labelledby="studioGuideTitle">
   <div class="guide-header"><h2 id="studioGuideTitle">Studio guide</h2><button type="button" id="studioGuideClose" data-icon="x" aria-label="Close Studio guide" autofocus></button></div>
-  <div id="studioGuideScroll"><h3 id="studioGuideContext"></h3><p id="studioGuideIntro"></p><div id="studioGuideTopics"></div></div>
+  <div id="studioGuideScroll"><h3 id="studioGuideContext"></h3><p id="studioGuideIntro"></p><div id="studioGuideTopics"></div><button type="button" class="guide-support" data-athena-support>Browse Athena Support <span aria-hidden="true">↗</span></button></div>
 </dialog>
 <dialog id="inspect"><button id="print">Print or save PDF</button><button id="dismiss">Close</button><h2 id="inspectTitle"></h2><pre id="contents"></pre></dialog>
 </div><dialog id="googleLinkDialog"><form id="googleLinkForm"><h2>Link your Google account</h2><p>Confirm your current password. Use a Google account with the same email address.</p><label>Current password<input id="googleLinkPassword" type="password" autocomplete="current-password" required></label><div class="row"><button type="submit" class="primary">Continue</button><button type="button" id="googleLinkCancel">Cancel</button></div></form></dialog>
@@ -469,4 +474,42 @@ finally:
 <p id="deleteAccountMessage" role="alert"></p>
 <div class="row"><button type="submit" class="danger" id="deleteAccountSubmit">Delete account</button><button type="button" class="danger" id="deleteAccountGoogle" hidden>Confirm with Google</button><button type="button" id="deleteAccountCancel">Cancel</button></div>
 </form></dialog>
+<button type="button" id="athenaSupportLauncher" data-athena-support aria-label="Open Athena Support" aria-controls="athenaSupportDialog" aria-haspopup="dialog">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l1.6-4A8 8 0 1 1 20 11Z" stroke-linejoin="round"/><path d="M9 10h6m-6 3h4" stroke-linecap="round"/></svg><span>Support</span>
+</button>
+<dialog id="athenaSupportDialog" aria-labelledby="athenaSupportTitle">
+  <header class="support-header">
+    <div class="support-identity"><span class="support-emblem" aria-hidden="true"><svg width="28" height="29" viewBox="0 0 40 42"><path fill="#a987d2" d="M20 1 39 36 25 30 18 17 10 34 0 38Z"/><path fill="#e0c9f4" d="M20 1 0 38 10 34 24 9Z"/><path fill="#f6f1ff" d="m19 23 6 11-10-4Z"/></svg></span><div><strong>Athena Support</strong><p>Documentation &amp; community</p></div></div>
+    <button type="button" class="support-close" id="athenaSupportClose" aria-label="Close support"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"/></svg></button>
+  </header>
+  <div class="support-scroll">
+    <div class="support-intro"><h2 id="athenaSupportTitle">How can we help?</h2><p>Find an answer, explore the developer guides, or report a problem.</p>
+      <label class="support-search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg><input id="athenaSupportSearch" type="search" placeholder="Search help topics…" aria-label="Search help topics" autocomplete="off"></label>
+    </div>
+    <div class="support-filters" role="group" aria-label="Filter help topics">
+      <button type="button" data-support-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-support-filter="account" aria-pressed="false">Account</button>
+      <button type="button" data-support-filter="workspace" aria-pressed="false">Workspace</button>
+      <button type="button" data-support-filter="developer" aria-pressed="false">Developers</button>
+    </div>
+    <p id="athenaSupportCount" class="support-count" role="status" aria-live="polite">Help topics</p>
+    <div id="athenaSupportTopics" class="support-topics">
+      <details data-support-category="account"><summary>Email verification or password recovery</summary><p>If email delivery is configured, use the verification or recovery screen to request a code or reset email. Check spam and wait for the resend timer before trying again. Google accounts can use Google sign-in when configured.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#optional-google-sign-in-and-verified-email" target="_blank" rel="noopener noreferrer">Account guide ↗</a></details>
+      <details data-support-category="account"><summary>Manage or delete my account</summary><p>Open Profile settings beside your avatar to manage your identity and account. Account deletion is permanent; save any files you need first.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#delete-a-personal-account" target="_blank" rel="noopener noreferrer">Account deletion guide ↗</a></details>
+      <details data-support-category="workspace"><summary>Create, approve and review an objective</summary><p>Choose New objective, describe your goal, review the proposed plan and approve its current version. Track its tasks and output in the run detail or Review queue.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#first-runs" target="_blank" rel="noopener noreferrer">Getting started ↗</a></details>
+      <details data-support-category="workspace"><summary>Why is my run paused or waiting?</summary><p>Open the run detail and read the latest event or blocked task. Pending plans need approval; blocked tasks may need input or recovery. The run's actual event log explains its state.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#command-center" target="_blank" rel="noopener noreferrer">Command center guide ↗</a></details>
+      <details data-support-category="workspace"><summary>Model providers, limits and privacy</summary><p>Review the selected providers and limits in a plan before approval. Available models depend on the installation. Local models and masking do not guarantee that all information stays local.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#limits-and-privacy" target="_blank" rel="noopener noreferrer">Provider and privacy guide ↗</a></details>
+      <details data-support-category="developer"><summary>Connect Claude Code, Codex or the Python SDK</summary><p>Use Studio Integrations to create a scoped connection key, then follow the MCP setup instructions for your client. Python callers can use the SDK from the repository.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#connect-coding-tools-mcp" target="_blank" rel="noopener noreferrer">MCP connection guide ↗</a> <a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md#python-sdk" target="_blank" rel="noopener noreferrer">Python SDK ↗</a></details>
+      <details data-support-category="developer"><summary>Configure sandbox execution</summary><p>Generated code must run in a configured isolated runner, not on the host as a fallback. Review the sandbox deployment instructions before relying on test results.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/RUNNER.md" target="_blank" rel="noopener noreferrer">Runner guide ↗</a></details>
+      <details data-support-category="developer"><summary>Install, deploy or upgrade Athena</summary><p>Read the deployment guide for PostgreSQL, pgvector, configuration, backups and production readiness checks.</p><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer">Deployment guide ↗</a></details>
+    </div>
+    <div id="athenaSupportEmpty" class="support-empty" hidden><strong>No matching topics</strong><p>Try another search or browse the full Studio documentation.</p><button type="button" id="athenaSupportReset">Clear search</button></div>
+    <section class="support-contact" aria-labelledby="supportContactTitle"><h3 id="supportContactTitle">Still need help?</h3>
+      <a href="https://github.com/Srujan-Sannakki/Athena/issues" target="_blank" rel="noopener noreferrer"><span><strong>Report a problem</strong><small>Browse or open a GitHub issue</small></span><span aria-hidden="true">↗</span></a>
+      <a href="https://github.com/Srujan-Sannakki/Athena/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer"><span><strong>Report a security concern</strong><small>Follow the private reporting policy</small></span><span aria-hidden="true">↗</span></a>
+      <p>Do not share passwords, API keys, or private workspace data in public issues.</p>
+    </section>
+  </div>
+  <footer class="support-footer"><a href="https://github.com/Srujan-Sannakki/Athena/blob/main/docs/STUDIO.md" target="_blank" rel="noopener noreferrer">Full documentation ↗</a><span>Self-service help</span></footer>
+</dialog>
 </body></html>

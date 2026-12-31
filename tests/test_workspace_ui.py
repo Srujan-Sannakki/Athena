@@ -1,4 +1,5 @@
 """Dependency-free regression checks for the Studio's contextual help and paint wipe."""
+import re
 import shutil
 import subprocess
 import unittest
@@ -6,6 +7,23 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class WorkspaceDesignTests(unittest.TestCase):
+    def test_shared_workspace_design_tokens_and_cascade(self):
+        html = (ROOT / "web/studio/index.html").read_text()
+        css = (ROOT / "web/studio/workspace-design.css").read_text()
+        self.assertRegex(html, r'href="integrations.css"><link rel="stylesheet" href="workspace-design.css[^"]*"')
+        sizes = dict(re.findall(r"--type-([a-z]+):(\d+)px", css))
+        self.assertEqual(sizes, {"caption": "12", "body": "16", "section": "24", "display": "32"})
+        for value in re.findall(r"--s\d+:(\d+)px", css):
+            self.assertEqual(int(value) % 8, 0)
+        self.assertTrue(all(value.startswith("var(--type-") for value in
+                            re.findall(r"font-size:([^;!}]+)", css)))
+        self.assertIn(":root[data-theme=light] #workspace", css)
+        self.assertIn("prefers-reduced-transparency:reduce", css)
+        self.assertIn("font-variant-numeric:tabular-nums", css)
+        self.assertNotIn("@import", css)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js required for frontend checks")
@@ -16,6 +34,25 @@ class WorkspaceUiTests(unittest.TestCase):
             capture_output=True, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_support_search_and_links(self):
+        self.run_js(r"""
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const html=fs.readFileSync("web/studio/index.html","utf8");
+const context=vm.createContext({});
+vm.runInContext(fs.readFileSync("web/studio/support.js","utf8"),context);
+const match=context.supportMatches;
+assert.ok(match("Configure sandbox execution", "developer", "SANDBOX configure", "all"));
+assert.ok(!match("Configure sandbox execution", "developer", "sandbox", "account"));
+assert.ok(!match("Configure sandbox execution", "developer", "password", "all"));
+assert.ok(match("Password recovery", "account", "   ", "account"));
+assert.match(html, /id="athenaSupportDialog" aria-labelledby="athenaSupportTitle"/);
+assert.match(html, /id="athenaSupportSearch"[^>]*aria-label="Search help topics"/);
+assert.match(html, /id="workspaceSupport"[^>]*data-athena-support/);
+assert.match(html, /id="athenaSupportLauncher"[^>]*aria-controls="athenaSupportDialog"/);
+assert.ok(html.includes("Athena/issues"));
+assert.ok(html.includes("Athena/blob/main/SECURITY.md"));
+""")
 
     def test_guide_contexts_and_target_ids(self):
         self.run_js(r"""

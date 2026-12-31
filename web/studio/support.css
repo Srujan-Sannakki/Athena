@@ -1,0 +1,89 @@
+/* Public developer resources and self-service support share Athena's palette.
+   The launcher is public-only; signed-in users have Support in navigation. */
+.welcome .welcome-header [data-athena-support] {font-size:14px;padding:10px 0}
+.welcome .welcome-footer [data-athena-support] {color:var(--welcome-muted);background:none;border:0;padding:0;font:inherit}
+.welcome .welcome-footer [data-athena-support]:hover {color:var(--welcome-ink);text-decoration:underline}
+#athenaSupportLauncher {
+  display:none;position:fixed;right:24px;bottom:24px;z-index:6;
+  align-items:center;gap:8px;min-height:56px;padding:8px 20px 8px 16px;
+  border:1px solid #d6b5f3a0;border-radius:32px;background:linear-gradient(135deg,#d5b5ec,#ac84d7);
+  color:#21132f;font:650 16px/1.2 Inter,system-ui,sans-serif;
+  box-shadow:0 8px 32px #08040c70,0 0 24px #b38ee548,inset 0 1px #f4dfff;
+  transition:transform .2s,box-shadow .2s;
+}
+#welcome:not([hidden]) ~ #athenaSupportLauncher {display:flex}
+body:has(#athenaSupportDialog[open]) #athenaSupportLauncher {visibility:hidden}
+#athenaSupportLauncher:hover {transform:translateY(-3px);box-shadow:0 12px 32px #08040c80,0 0 28px #b38ee570}
+#athenaSupportLauncher:focus-visible,#athenaSupportDialog :focus-visible {outline:2px solid #c8a5ee;outline-offset:3px}
+#athenaSupportDialog {
+  --support-ink:#f6f1ff;--support-muted:#c0b0d3;--support-accent:#d5b0f2;
+  --support-surface:#21182e;--support-card:#1a1426;--support-line:#a88ec446;--support-soft:#ad8bd51a;
+  --support-header:linear-gradient(135deg,#3b2851,#241a35 72%);
+  color:var(--support-ink);font:400 16px/1.5 Inter,system-ui,sans-serif;
+  inset:auto 24px 24px auto;margin:0;width:min(504px,calc(100vw - 48px));max-width:none;
+  max-height:min(792px,calc(100dvh - 48px));padding:0;border:1px solid var(--support-line);border-radius:24px;
+  background:var(--support-surface);box-shadow:0 24px 90px #090510a0,inset 0 1px #ffffff12;overflow:hidden;
+}
+:root[data-theme=light] body:has(#workspace:not([hidden])) #athenaSupportDialog {
+  --support-ink:#2b193b;--support-muted:#69557c;--support-accent:#6e43a5;
+  --support-surface:#fcf8ff;--support-card:#fff;--support-line:#c9b8df;--support-soft:#b68ed51a;
+  --support-header:linear-gradient(135deg,#f1e4fa,#fdf9ff 78%);
+  box-shadow:0 24px 80px #27123935;
+}
+#athenaSupportDialog[open] {display:flex;flex-direction:column;animation:support-enter .26s cubic-bezier(.2,.8,.2,1) both}
+#athenaSupportDialog::backdrop {background:#110b1b91;backdrop-filter:blur(4px)}
+#athenaSupportDialog :is(button,input,summary,a) {font:inherit;color:inherit}
+#athenaSupportDialog [hidden] {display:none!important}
+#athenaSupportDialog .support-header {position:static;inset:auto;flex:none;height:auto;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 24px;background:var(--support-header);border-bottom:1px solid var(--support-line)}
+#athenaSupportDialog .support-identity {display:flex;align-items:center;gap:12px;min-width:0}
+#athenaSupportDialog .support-emblem {width:48px;height:48px;display:grid;place-items:center;flex:none;border:1px solid var(--support-line);border-radius:16px;background:var(--support-soft);box-shadow:inset 0 1px #ffffff12}
+#athenaSupportDialog .support-identity strong {font-size:16px;font-weight:650}
+#athenaSupportDialog .support-identity p {font-size:12px;color:var(--support-muted);margin:0}
+#athenaSupportDialog .support-close {display:grid;place-items:center;flex:none;min-width:40px;height:40px;padding:0;background:var(--support-soft);border:1px solid var(--support-line);border-radius:12px}
+#athenaSupportDialog .support-close:hover {border-color:var(--support-accent)}
+#athenaSupportDialog .support-scroll {min-height:0;overflow:auto;overscroll-behavior:contain;padding:24px;scrollbar-width:thin}
+#athenaSupportDialog .support-intro h2 {font:400 32px/1.15 Marcellus,Georgia,serif;letter-spacing:-.03em;margin:0 0 8px;color:var(--support-ink)}
+#athenaSupportDialog .support-intro p {margin:0 0 24px;color:var(--support-muted);font-size:16px;line-height:1.5}
+#athenaSupportDialog .support-search {display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:0 16px;min-height:48px;border:1px solid var(--support-line);border-radius:12px;color:var(--support-muted);background:var(--support-card)}
+#athenaSupportDialog .support-search:focus-within {border-color:var(--support-accent);box-shadow:0 0 0 3px var(--support-soft)}
+#athenaSupportDialog .support-search svg {flex:none}
+#athenaSupportDialog .support-search input {width:100%;min-width:0;background:transparent;border:0;outline:none;box-shadow:none;color:var(--support-ink);font-size:16px;line-height:1.5;padding:12px 0}
+#athenaSupportDialog .support-search input::placeholder {color:var(--support-muted)}
+#athenaSupportDialog .support-filters {display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+#athenaSupportDialog .support-filters button {min-height:40px;padding:8px 12px;border:1px solid var(--support-line);border-radius:24px;background:transparent;font-size:12px;color:var(--support-muted)}
+#athenaSupportDialog .support-filters button[aria-pressed=true] {background:var(--support-soft);border-color:var(--support-accent);color:var(--support-accent);font-weight:650}
+#athenaSupportDialog .support-count {margin:0 0 8px;font-size:12px;color:var(--support-muted)}
+#athenaSupportDialog .support-topics {display:grid;gap:8px}
+#athenaSupportDialog details {margin:0;padding:0;background:var(--support-card);border:1px solid var(--support-line);border-radius:12px;overflow:hidden;box-shadow:none}
+#athenaSupportDialog details[open] {border-color:var(--support-accent)}
+#athenaSupportDialog summary {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;padding:12px 16px;list-style:none;cursor:pointer;font-weight:550;font-size:16px}
+#athenaSupportDialog summary::-webkit-details-marker {display:none}
+#athenaSupportDialog summary::after {content:"";width:8px;height:8px;flex:none;border-bottom:1.5px solid var(--support-accent);border-right:1.5px solid var(--support-accent);transform:rotate(45deg);transition:transform .2s;margin-right:4px}
+#athenaSupportDialog details[open] summary::after {transform:rotate(225deg)}
+#athenaSupportDialog details p {font-size:16px;color:var(--support-muted);margin:0;padding:0 16px 8px}
+#athenaSupportDialog details a {display:inline-block;margin:0 16px 12px;font-size:12px;font-weight:600;color:var(--support-accent);text-underline-offset:3px}
+#athenaSupportDialog .support-empty {padding:24px 16px;text-align:center;background:var(--support-card);border:1px dashed var(--support-line);border-radius:12px}
+#athenaSupportDialog .support-empty p {margin:8px 0 16px;color:var(--support-muted)}
+#athenaSupportDialog .support-empty button {background:var(--support-soft);border:1px solid var(--support-line);color:var(--support-accent);padding:8px 16px;border-radius:8px}
+#athenaSupportDialog .support-contact {margin-top:24px;padding-top:24px;border-top:1px solid var(--support-line)}
+#athenaSupportDialog .support-contact h3 {font:400 24px/1.25 Marcellus,Georgia,serif;margin:0 0 8px}
+#athenaSupportDialog .support-contact a {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 12px;margin-top:8px;border:1px solid var(--support-line);border-radius:12px;background:var(--support-soft);text-decoration:none;color:var(--support-accent)}
+#athenaSupportDialog .support-contact a:hover {border-color:var(--support-accent)}
+#athenaSupportDialog .support-contact a strong {display:block;font-size:16px;color:var(--support-ink);font-weight:600}
+#athenaSupportDialog .support-contact small,#athenaSupportDialog .support-contact p {display:block;font-size:12px;color:var(--support-muted);margin:4px 0 0}
+#athenaSupportDialog .support-contact p {margin:16px 0 0}
+#athenaSupportDialog .support-footer {flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 24px;border-top:1px solid var(--support-line);background:var(--support-card);color:var(--support-muted);font-size:12px}
+#athenaSupportDialog .support-footer a {color:var(--support-accent);text-decoration:none;font-weight:600}
+#workspace #studioGuide .guide-support {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:12px 16px;margin-top:16px;color:var(--accent);background:var(--accent-soft);border:1px solid var(--mission-border);border-radius:8px}
+@keyframes support-enter {from{transform:translateY(16px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+@media(max-width:600px) {
+  #athenaSupportLauncher {right:16px;bottom:max(16px,env(safe-area-inset-bottom));width:56px;height:56px;min-height:0;padding:0;justify-content:center}
+  #athenaSupportLauncher span {display:none}
+  #athenaSupportDialog {inset:auto 0 0;width:100%;max-height:92dvh;margin:0;border-radius:24px 24px 0 0}
+  #athenaSupportDialog .support-header,#athenaSupportDialog .support-scroll,#athenaSupportDialog .support-footer {padding:16px}
+  #athenaSupportDialog .support-footer {padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  #athenaSupportDialog .support-intro h2 {font-size:24px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #athenaSupportLauncher,#athenaSupportDialog[open],#athenaSupportDialog summary::after {animation:none;transition:none}
+}
