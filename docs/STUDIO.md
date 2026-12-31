@@ -442,8 +442,8 @@ username, and a Google [app password](https://support.google.com/accounts/answer
 if your account supports it. For production, use a dedicated transactional mail
 provider and HTTPS origin.
 
-When mail is configured, new password accounts require at least 6 characters,
-receive a six-digit verification code automatically and cannot access workspace APIs
+When mail is configured, new local password accounts require at least 6 characters
+(15 in production, where common passwords are also refused), receive a six-digit verification code automatically and cannot access workspace APIs
 until verified. Enter the code in the pending verification screen. Codes expire
 after 10 minutes, are single-use, allow five incorrect attempts, and can be
 resent after 30 seconds. A resend replaces the old code. Previously sent
@@ -453,9 +453,9 @@ out; open Profile settings beside your avatar to verify or link Google.
 Without SMTP, local development retains offline password registration; in
 production password registration is unavailable without verification email.
 Password recovery is available only
-for verified mailboxes, consumes a single-use 30-minute link, requires a
-6-character new password, and revokes existing sessions. Longer passwords are
-recommended for public deployments. CLI reset remains
+for verified mailboxes, consumes a single-use 30-minute link, applies the same
+new-password policy as registration, and revokes existing sessions. Existing
+short passwords remain accepted for sign-in and sensitive account confirmations. CLI reset remains
 available for the local operator.
 
 ### Delete a personal account

@@ -44,7 +44,18 @@ class ProductUnitTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             accounts.validate("qa@example.org", "test1")
         self.assertEqual(error.exception.status_code, 422)
-        self.assertEqual(identity.status()["registrationPasswordMin"], 6)
+        with patch.dict(os.environ, ATHENA_PRODUCTION=""):
+            self.assertEqual(identity.status()["registrationPasswordMin"], 6)
+        with patch.dict(os.environ, ATHENA_PRODUCTION="1"):
+            self.assertEqual(identity.status()["registrationPasswordMin"], accounts.PRODUCTION_PASSWORD_LENGTH)
+
+    def test_reset_policy_blocks_weak_password_before_database(self):
+        with patch.dict(os.environ, ATHENA_PRODUCTION="1"), patch.object(e, "db") as db:
+            for password in ("short6", "Password12345678"):
+                with self.assertRaises(HTTPException) as error:
+                    identity.redeem("reset", {"token": "a"*43, "password": password})
+                self.assertEqual(error.exception.status_code, 422)
+            db.assert_not_called()
 
     def test_public_origin_validation(self):
         for value, good in (("http://localhost:8010", True), ("https://athena.example.org", True),
@@ -175,6 +186,20 @@ class ProductIntegrationTests(unittest.TestCase):
         self.assertFalse(self.client.get("/studio-api/session").json()["signed"])
         self.assertEqual(self.client.post("/studio-api/auth/reset",json={"token":token,"password":"new123"}).status_code,400)
         self.post("auth/login",{"email":LOGIN["email"],"password":"new123"})
+
+    def test_production_reset_policy_keeps_token_for_valid_retry(self):
+        self.verify()
+        with patch.dict(os.environ, ATHENA_PRODUCTION="1"):
+            self.post("auth/reset_request", {"email":LOGIN["email"]})
+            token=re.search(r"#reset=([\w-]+)",self.mail.call_args.args[2])[1]
+            for password in ("short6", "Password12345678"):
+                self.assertEqual(self.client.post("/studio-api/auth/reset",
+                    json={"token":token,"password":password}).status_code,422)
+                self.assertTrue(self.client.get("/studio-api/session").json()["signed"])
+            replacement="violet meadow canoe 47"
+            self.post("auth/reset", {"token":token,"password":replacement})
+            self.assertFalse(self.client.get("/studio-api/session").json()["signed"])
+            self.post("auth/login", {"email":LOGIN["email"],"password":replacement})
 
     def test_delete_account_requires_confirmation_and_purges_only_owner(self):
         self.verify()

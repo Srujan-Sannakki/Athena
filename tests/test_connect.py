@@ -357,6 +357,29 @@ class ConnectionTests(unittest.TestCase):
                 release.set()
             self.assertEqual(first.result(timeout=5)[0], "done")
 
+    def test_crashed_call_does_not_block_a_token_limited_workspace(self):
+        update("user-a", "policy_save", {"month_tokens": 1000})
+        cfg = {"provider": "Local", "model": models.MODELS["Local"], "rate": 0}
+        row = "INSERT INTO usage_pending VALUES('left',?,NULL,NULL,?,'crashed','Local','m',0)"
+        with patch.object(models, "complete", return_value=("done", 1, 2)):
+            with e.db() as c:
+                c.execute(row, ("user-a", time()))
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                connect.ledger.call("user-a", cfg, "review", ())
+            with e.db() as c:
+                c.execute("UPDATE usage_pending SET at=? WHERE id='left'", (time() - connect.ledger.IN_FLIGHT_SECONDS - 1,))
+            self.assertEqual(connect.ledger.call("user-a", cfg, "review", ())[0], "done")
+            with e.db(read=True) as c:
+                self.assertIsNotNone(c.execute("SELECT 1 FROM usage_pending WHERE id='left'").fetchone())
+            # A stale reservation with a live matching lease must still block.
+            job = update("user-a", "create", {"goal":"review notes", "flow":"writing", "provider":"Local"})
+            with e.db() as c:
+                c.execute("UPDATE usage_pending SET job=?,idx=0 WHERE id='left'", (job["id"],))
+                c.execute("UPDATE tasks SET state='running',started=?,lease=? WHERE job=? AND idx=0",
+                          (time()-connect.ledger.IN_FLIGHT_SECONDS-5,time()+60,job["id"]))
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                connect.ledger.call("user-a", cfg, "review", ())
+
     def test_request_rate_is_limited(self):
         for _ in range(40):
             self.call("whoami")

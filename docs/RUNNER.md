@@ -62,3 +62,20 @@ Run `bash scripts/qa-runner-tls.sh` with OpenSSL 3 for the local transport drill
 It generates temporary certificates, rejects an anonymous client, accepts the application
 client and mocks the Docker call. It does not exercise runsc. The deployment host must
 still pass the separate runner smoke test and isolation checks.
+
+When the private runner is busy (429), temporarily unavailable or unreachable,
+Studio retains the already-approved run and retries only the sandbox task
+after 5, 15 and 30 seconds. It does not repeat the developer/tester model
+calls. Retries respect the run's time budget, pause/cancel state, approval and
+original runner destination; the scheduler waits without occupying an agent
+slot. A permanent request/protocol failure or four unsuccessful attempts
+requires human review. An interrupted response can result in duplicate
+isolated execution, but the runner has no network or host file access.
+
+
+The hosted `--execute` drill first checks the installed runsc Docker
+runtime using the exact sandbox flags and a synthetic payload. It reports
+bounded startup diagnostics on failure, then checks anonymous TLS rejection,
+authenticated execution and the existing positive/negative isolation tests.
+No host or runc fallback is allowed. Run the real drill on the dedicated
+Linux worker; a passing mocked transport drill is not evidence of isolation.

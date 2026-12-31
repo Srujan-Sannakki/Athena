@@ -71,9 +71,9 @@ function loginScreen(catalog, unavailable=false, initialCreate=false, onModeChan
     email.disabled=team;
     $("passwordLabel").textContent=team?"Workspace token":"Password";
     password.autocomplete=team?"off":create?"new-password":"current-password";
-    password.minLength=create&&!team?(catalog.identity?.registrationPasswordMin||6):6;
+    password.minLength=team?6:create?(catalog.identity?.registrationPasswordMin||6):1;
     password.placeholder=team?"Your private team token":"";
-    // Keep the existing minimum length; only show the rules on registration.
+    // Existing passwords remain usable; show creation policy only on registration.
     $("passwordRules").textContent="Use "+password.minLength+" to "+password.maxLength+" characters.";
     $("passwordRules").hidden=team||!create;
     if(create&&!team)password.setAttribute("aria-describedby","passwordRules");else password.removeAttribute("aria-describedby");
@@ -185,6 +185,10 @@ function redeemScreen(){
   $("gate").hidden=false;$("loginForm").hidden=true;$("recoveryView").hidden=true;$("redeemView").hidden=false;
   $("resetFields").hidden=purpose!=="reset";
   $("resetPassword").required=$("resetConfirm").required=purpose==="reset";
+  call("session").then(session=>{
+    const min=session.identity?.registrationPasswordMin||6;
+    $("resetPassword").minLength=$("resetConfirm").minLength=min;
+  }).catch(()=>{});
   $("redeemTitle").textContent=purpose==="reset"?"Choose a new password":"Confirm your email";
   $("redeemSubmit").textContent=purpose==="reset"?"Reset password":"Verify email";
   $("redeemBack").onclick=()=>location.reload();

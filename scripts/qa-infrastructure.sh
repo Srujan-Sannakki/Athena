@@ -55,6 +55,7 @@ status() { "${request[@]}" -o /dev/null -w '%{http_code}' "$@"; }
 [[ "$(status -H 'Origin: https://elsewhere.invalid' -H 'X-Athena-Request: 1' -H 'Content-Type: application/json' -d '{}' "$base/studio-api/auth/login")" == 403 ]]
 [[ "$(status -H 'X-Athena-Request: 1' -H 'Content-Type: application/json' -d '{"email":"synthetic@example.org","password":"test12"}' "$base/studio-api/auth/register")" == 503 ]]
 [[ "$("${compose[@]}" exec -T app id -u)" != 0 ]]
+"${compose[@]}" exec -T app test ! -e /app/studio/migrate.py
 for service in app proxy db; do
   docker inspect "$("${compose[@]}" ps -q "$service")" |
     python3 -c 'import json,sys
@@ -69,3 +70,15 @@ done
 [[ "$("${compose[@]}" exec -T db psql -U postgres -d athena -tAc "SELECT NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname='athena'")" == t ]]
 [[ "$("${compose[@]}" exec -T db psql -U postgres -d athena -tAc "SELECT count(*) FROM pg_extension WHERE extname='vector'")" == 1 ]]
 echo "Infrastructure drill passed: verified HTTPS, headers, denied access, production registration fail-closed, service isolation and resource ceilings, restricted database role and pgvector."
+
+# Test the actual encrypted backup/restore scripts against this disposable stack.
+age-keygen -o "$tmp/identity" 2>/dev/null
+recipient="$(age-keygen -y "$tmp/identity")"
+COMPOSE_PROJECT_NAME="$project" ATHENA_BACKUP_ENV_FILE="$tmp/env" ATHENA_BACKUP_AGE_RECIPIENT="$recipient" \
+    bash deploy/backup.sh "$tmp/backups"
+archive="$(find "$tmp/backups" -name '*.dump.age' -type f -print -quit)"
+[[ -n "$archive" && -f "$archive.sha256" ]]
+[[ -z "$(find "$tmp/backups" -name '*.dump' -type f -print -quit)" ]]
+db_image="$(docker inspect "$( "${compose[@]}" ps -q db)" --format '{{.Image}}')"
+ATHENA_BACKUP_IDENTITY="$tmp/identity" ATHENA_RESTORE_IMAGE="$db_image" bash deploy/rehearse-restore.sh "$archive"
+echo "PASS: authenticated encrypted backup and disposable restore"

@@ -322,7 +322,8 @@ def validate_test_suite(tree, implementation):
     if copied:
         names = ", ".join(sorted(copied))[:65]
         raise ValueError(f"Test module redefines {names}. Import these symbols from solution instead.")
-    solution_names, unittest_names, case_names = set(), set(), set()
+    kinds = {"TestCase": False, "IsolatedAsyncioTestCase": True}  # Whether async test methods are awaited.
+    solution_names, unittest_names, case_names = set(), set(), {}
     for node in tree.body:
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -334,15 +335,26 @@ def validate_test_suite(tree, implementation):
             if node.module == "solution":
                 solution_names.update(a.asname or a.name for a in node.names if a.name != "*")
             elif node.module == "unittest":
-                case_names.update(a.asname or a.name for a in node.names if a.name == "TestCase")
+                case_names.update({a.asname or a.name: kinds[a.name] for a in node.names if a.name in kinds})
     if not solution_names:
         raise ValueError("Test module must import solution or explicit public functions from solution.")
-    def is_case(base):
-        return ((isinstance(base, ast.Name) and base.id in case_names) or
-                (isinstance(base, ast.Attribute) and base.attr == "TestCase"
-                 and isinstance(base.value, ast.Name) and base.value.id in unittest_names))
-    cases = [n for n in tree.body if isinstance(n, ast.ClassDef) and any(is_case(b) for b in n.bases)
-             and any(isinstance(m, ast.FunctionDef) and m.name.startswith("test") for m in n.body)]
+    def case_kind(base):
+        if isinstance(base, ast.Name):
+            return case_names.get(base.id)
+        if isinstance(base, ast.Attribute) and isinstance(base.value, ast.Name) and base.value.id in unittest_names:
+            return kinds.get(base.attr)
+        return None
+    cases = []
+    for node in tree.body:
+        found = [k for k in map(case_kind, node.bases) if k is not None] if isinstance(node, ast.ClassDef) else []
+        if not found:
+            continue
+        case_names[node.name] = any(found)  # Later classes may inherit from this one.
+        methods = [m for m in node.body if isinstance(m, definitions[:2]) and m.name.startswith("test")]
+        if not any(found) and any(isinstance(m, ast.AsyncFunctionDef) for m in methods):
+            raise ValueError("Async tests are not awaited in a plain TestCase; use unittest.IsolatedAsyncioTestCase for discoverable async tests.")
+        if methods:
+            cases.append(node)
     if not cases:
         raise ValueError("Tests must use a discoverable unittest.TestCase class with test methods.")
     if not any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in solution_names

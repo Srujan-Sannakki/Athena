@@ -1,9 +1,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -65,3 +62,75 @@ class DeploymentTests(unittest.TestCase):
         with patch.object(models,"complete",side_effect=[(answer.replace("210","209"),1,2),
                                                        (json.dumps(dict(facts,receipt_source=2)),1,2)]):
             self.assertFalse(qa_matrix.reconciliation("Local",0))
+
+    def test_advisory_changes_block_ci(self):
+        import contextlib
+        from datetime import date, timedelta
+        import io
+        import runpy
+
+        checker = runpy.run_path("scripts/check-image-audit.py")
+        review = json.loads(Path("deploy/image-review.json").read_text())
+        today = date.fromisoformat(review["_review"]["reviewed_on"])
+        expired = date.fromisoformat(review["_review"]["expires_on"]) + timedelta(days=1)
+        v = dict(VulnerabilityID="CVE-2026-6653", Severity="CRITICAL", PkgName="libxml2", InstalledVersion="1")
+        for change, target, when, expected in [
+                ({}, "db", today, 0), ({}, "app", today, 1),
+                ({}, "runner", today, 1), ({}, "db", expired, 1),
+                ({"FixedVersion": "2"}, "db", today, 1),
+                ({"VulnerabilityID": "new"}, "db", today, 1)]:
+            with self.subTest(target=target, when=when, change=change):
+                report = {"Results": [{"Vulnerabilities": [{**v, **change}]}]}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(checker["evaluate"](report, review, target, when), expected)
+
+    def test_sqlite_review_is_limited_to_scanned_stable_package(self):
+        import contextlib
+        from datetime import date
+        import io
+        import runpy
+
+        checker = runpy.run_path("scripts/check-image-audit.py")
+        review = json.loads(Path("deploy/image-review.json").read_text())
+        today = date.fromisoformat(review["_review"]["reviewed_on"])
+        finding = dict(VulnerabilityID="CVE-2026-159452", Severity="HIGH",
+                       PkgName="libsqlite3-0", InstalledVersion="3.46.1-7+deb13u2")
+        for target, change, expected in [
+                ("app", {}, 0), ("db", {}, 0), ("runner", {}, 1),
+                ("app", {"InstalledVersion": "different"}, 1),
+                ("db", {"FixedVersion": "patched"}, 1),
+                ("app", {"Severity": "CRITICAL"}, 1)]:
+            with self.subTest(target=target, change=change):
+                report = {"Results": [{"Vulnerabilities": [{**finding, **change}]}]}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(checker["evaluate"](report, review, target, today), expected)
+
+    def test_runner_preflight_never_accepts_failed_or_missing_bootstrap(self):
+        import contextlib
+        import io
+        import subprocess
+        from scripts import qa_runner
+
+        settings = dict(ATHENA_SANDBOX="docker", ATHENA_SANDBOX_RUNTIME="runsc",
+                        ATHENA_SANDBOX_SECONDS="30", ATHENA_PRODUCTION="0",
+                        ATHENA_SANDBOX_IMAGE="python@sha256:" + "a"*64)
+        for code, stderr, passed in [(0, "ATHENA-SANDBOX-STARTED", True),
+                                     (125, "runtime error", False), (0, "", False)]:
+            with self.subTest(code=code, stderr=stderr), patch.dict(os.environ, settings), \
+                    patch.object(qa_runner.shutil, "which", return_value="/usr/bin/docker"), \
+                    patch.object(qa_runner.subprocess, "run", side_effect=[
+                        subprocess.CompletedProcess([], code, "athena-preflight-ok", stderr),
+                        subprocess.CompletedProcess([], 0)]) as run, contextlib.redirect_stdout(io.StringIO()):
+                if passed:
+                    qa_runner.local_preflight()
+                else:
+                    with self.assertRaises(SystemExit):
+                        qa_runner.local_preflight()
+                command = run.call_args_list[0].args[0]
+                self.assertEqual(command[command.index("--runtime")+1], "runsc")
+                self.assertEqual(command[command.index("--network")+1], "none")
+                self.assertIn("--read-only", command)
+                self.assertIn("--cap-drop", command)
+                self.assertNotIn("--privileged", command)
+                self.assertEqual(run.call_args_list[1].args[0][1:3], ["rm", "-f"])
+                self.assertEqual(run.call_args_list[1].args[0][-1], command[command.index("--name")+1])

@@ -16,6 +16,7 @@ LIVE = {"ready","running","paused","pending"}
 TERMINAL = {"finished","cancelled","blocked"}
 LEASE_SECONDS = 30
 LEASE_RENEW_SECONDS = 10
+RUNNER_RETRY_DELAYS = (5, 15, 30)  # Seconds after each failed execution attempt.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT UNIQUE NOT NULL,salt BYTEA,verifier BYTEA);
 CREATE TABLE IF NOT EXISTS logins(digest TEXT PRIMARY KEY,owner TEXT REFERENCES accounts(owner) ON DELETE CASCADE,expires DOUBLE PRECISION);
@@ -526,9 +527,15 @@ def claim():
                     continue
                 if not all(tasks[d]["state"]=="done" for d in node["inputs"]):
                     continue
-                if t["attempt"]>=2 or (t["attempt"] and node["tool"] in tools.PLUGINS) or node["tool"] not in allowed():
+                remote_retry = (node["tool"] in tools.SANDBOX and
+                                t["error"] == tools.sandbox.REMOTE_RETRY_MESSAGE)
+                attempt_limit = 1 + len(RUNNER_RETRY_DELAYS) if remote_retry else 2
+                if t["attempt"]>=attempt_limit or (t["attempt"] and node["tool"] in tools.PLUGINS) or node["tool"] not in allowed():
                     stop(c,j,"blocked","Attempt limit reached or permission revoked")
                     break
+                if remote_retry and t["state"] == "waiting" and t["attempt"] and t["finished"] is not None:
+                    if now < t["finished"] + RUNNER_RETRY_DELAYS[t["attempt"]-1]:
+                        continue
                 rules = policy.load(c,row["owner"])
                 try:
                     policy.check_plan(rules,[node])
@@ -536,7 +543,8 @@ def claim():
                     stop(c,j,"blocked","Workspace policy no longer allows task "+str(i+1))
                     break
                 remote = node["tool"] in tools.SANDBOX and tools.sandbox.remote()
-                if remote and (not cfg.get("runner_url") or cfg["runner_url"] != os.getenv("ATHENA_RUNNER_URL")):
+                if node["tool"] in tools.SANDBOX and (remote or cfg.get("runner_url")) and (
+                        not remote or cfg.get("runner_url") != os.getenv("ATHENA_RUNNER_URL")):
                     stop(c,j,"blocked","Runner changed. Create a new plan.")
                     break
                 if (remote or node["tool"] in policy.ask(rules)) and not c.execute(
@@ -698,6 +706,7 @@ def work():
         return content
     error = None
     retry = False
+    attempt_limit = 2
     clarification = False
     outcome = "done"
     fix = None
@@ -721,6 +730,12 @@ def work():
         error = models.mask(str(exc))[:400]
         fix = node["inputs"][0],error[:160],"\n".join(f"- {x['severity']}: {x['problem']}"+(f' ("{x["quote"]}")' if x["quote"] else "") for x in exc.issues)
         replannable = True
+    except tools.sandbox.RemoteRunnerUnavailable:
+        outcome = None
+        error = tools.sandbox.REMOTE_RETRY_MESSAGE
+        if node["tool"] in tools.SANDBOX and cfg.get("runner_url"):
+            retry = True
+            attempt_limit = 1 + len(RUNNER_RETRY_DELAYS)
     except tools.sandbox.SandboxUnavailable as exc:
         outcome = None
         error = str(exc)[:200]
@@ -768,7 +783,7 @@ def work():
         if t["expires"]<=time() or (t["job_state"]!="paused" and t["deadline"]<=time()):
             stop(c,j,"blocked","Time budget exhausted")
             return True
-        final = not error or not retry or t["attempt"]>=2
+        final = not error or not retry or t["attempt"]>=attempt_limit
         rounds = c.execute("SELECT count(*) AS n FROM corrections WHERE job=? AND target=?",(j,i)).fetchone()["n"]
         if outcome=="rejected":
             evaluation.reject(c,j,fix[0])
@@ -780,7 +795,7 @@ def work():
         if fix and correct(c,j,i,*fix):
             return True
         if error:
-            state = "waiting" if retry and t["attempt"]<2 else "failed"
+            state = "waiting" if retry and t["attempt"]<attempt_limit else "failed"
             c.execute("UPDATE tasks SET state=?,error=?,token=NULL,finished=? WHERE job=? AND idx=?",(state,error,time(),j,i))
             event(c,j,"clarification" if clarification else "retry" if state=="waiting" else "failed",i,error)
             if state=="failed":

@@ -32,6 +32,16 @@ class SoftwareQualityTests(unittest.TestCase):
                 "from solution import future_value\ndef test_value(): assert future_value(1, 0) == 1"
             ), IMPLEMENTATION)
 
+    def test_async_and_inherited_cases_are_accepted(self):
+        for good in ("class T(unittest.IsolatedAsyncioTestCase):\n    async def test_a(self): self.assertEqual(await solution.f(), 1)",
+                     "class Base(unittest.TestCase):\n    pass\nclass T(Base):\n    def test_a(self): self.assertEqual(solution.f(), 1)"):
+            with self.subTest(good=good):
+                tools.validate_test_suite(ast.parse("import unittest, solution\n" + good), IMPLEMENTATION)
+        # A plain TestCase never awaits async methods, so they would pass without running.
+        with self.assertRaisesRegex(ValueError, "discoverable"):
+            tools.validate_test_suite(ast.parse("import unittest, solution\nclass T(unittest.TestCase):\n"
+                                                "    async def test_a(self): self.assertEqual(await solution.f(), 2)"), IMPLEMENTATION)
+
     def test_suite_must_use_the_imported_solution(self):
         for bad, reason in (
             ("import unittest\nclass T(unittest.TestCase):\n    def test_a(self): self.assertTrue(True)", "import solution"),

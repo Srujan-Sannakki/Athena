@@ -10,6 +10,7 @@
 #integrationsPage .integration-permissions input{width:18px;height:18px;flex:none;margin-top:3px}
 #integrationsPage .integration-permissions small{display:block;opacity:.78;margin-top:4px;line-height:1.45}
 #integrationsPage .integration-client{display:flex;gap:14px;align-items:flex-start;padding:18px 0;border-bottom:1px solid var(--line, #665978)}
+#integrationsPage .integration-client .tile{background:var(--accent-soft);color:var(--accent);flex:none}
 #integrationsPage .integration-client>div{min-width:0;flex:1}
 #integrationsPage code{overflow-wrap:anywhere;font-size:.85rem}
 #integrationsPage .integration-note{font-size:.9rem;line-height:1.55;margin-top:24px}

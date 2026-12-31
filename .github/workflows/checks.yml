@@ -37,6 +37,33 @@ jobs:
           ATHENA_SANDBOX_TEST_IMAGE: python:3.12-slim
       - run: .venv/bin/python -m scripts.qa_objectives
 
+  remote-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r requirements.txt
+      - name: Install signed gVisor release on disposable runner
+        run: |
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update
+          sudo apt-get install -y runsc
+          runsc --version
+          sudo runsc install
+          sudo systemctl restart docker
+          docker info --format '{{json .Runtimes}}' | python3 -c 'import json,sys; assert "runsc" in json.load(sys.stdin), "runsc not registered"'
+      - name: Exercise mutual TLS and actual isolated execution
+        run: |
+          docker pull python:3.12-slim
+          export ATHENA_SANDBOX_IMAGE="$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')"
+          printf 'Testing sandbox digest %s\n' "$ATHENA_SANDBOX_IMAGE"
+          bash scripts/qa-runner-tls.sh --execute
+
   dependency-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -62,6 +89,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y age
       - run: bash scripts/qa-infrastructure.sh
 
   container-audit:
@@ -95,7 +123,17 @@ jobs:
           format: json
           output: trivy-results.json
           exit-code: '0'
-      - run: python3 scripts/check-image-audit.py trivy-results.json
+      - name: Check fixes and changes since advisory review
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          case "$IMAGE" in
+            athena-ci:scan) target=app ;;
+            athena-db:scan) target=db ;;
+            athena-proxy:scan) target=proxy ;;
+            *) exit 2 ;;
+          esac
+          python3 scripts/check-image-audit.py trivy-results.json "$target"
 
   extended-qa:
     runs-on: ubuntu-latest

@@ -39,6 +39,13 @@ class SandboxUnavailable(PermissionError):
     pass
 
 
+class RemoteRunnerUnavailable(SandboxUnavailable):
+    """The private runner is busy or temporarily unreachable; safe to retry isolated execution."""
+
+
+REMOTE_RETRY_MESSAGE = "Private runner busy or temporarily unavailable."
+
+
 def remote():
     return os.getenv("ATHENA_SANDBOX") == "remote"
 

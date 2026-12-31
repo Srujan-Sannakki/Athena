@@ -44,7 +44,13 @@ def execute(files, mode, include_doctests):
                 or (result["passed"] and (result["exit"] != 0 or (mode == "tests" and not result["tests"])))):
             raise ValueError
         return result
-    except (httpx.HTTPError, OSError, ValueError, KeyError, RecursionError):
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (408, 429, 500, 502, 503, 504):
+            raise sandbox.RemoteRunnerUnavailable(sandbox.REMOTE_RETRY_MESSAGE) from None
+        raise sandbox.SandboxUnavailable("Private runner refused the request.") from None
+    except httpx.TransportError:
+        raise sandbox.RemoteRunnerUnavailable(sandbox.REMOTE_RETRY_MESSAGE) from None
+    except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, RecursionError):
         raise sandbox.SandboxUnavailable("Private runner unavailable or invalid response.") from None
 
 

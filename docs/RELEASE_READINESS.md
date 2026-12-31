@@ -1,4 +1,4 @@
-# Release readiness — December 26, 2026
+# Release readiness — December 31, 2026
 
 This is a source-level readiness review, not a production penetration test,
 independent security certification, or approval to launch. The repository remains
@@ -8,7 +8,31 @@ Latest hosted extended QA: [run 51950003637](https://github.com/Srujan-Sannakki/
 See the [system security audit](SECURITY_AUDIT.md) for current changes, revised test
 counts and outstanding release gates.
 
-## Evidence and release gates
+## December 31 validation (current local changes)
+
+- Unit-only suite: 317 discovered, 145 passed, 172 skipped. The full disposable
+  PostgreSQL initialization attempt failed on the restricted Mac runner's
+  shared-memory permission, before any database tests could execute.
+- Live Local provider matrix: procurement, incident handover, embeddings and
+  semantic ranking passed. The model failed direct warehouse arithmetic; the
+  independent source-extraction/Python-assisted path passed.
+- Installed Python dependency audit found no known vulnerabilities; both
+  enforced Bandit gates and package consistency passed. This is not a new
+  container scan. Advisory review expires January 30 UTC; the actual runner
+  digest still needs separate review.
+- mTLS transport drill with mock execution and synthetic Compose preflight
+  passed. Actual gVisor execution and encrypted recovery still require hosted
+  CI or staging; the current hosted runs were queued.
+- Password-reset policy now matches registration (six local, fifteen in
+  production); existing passwords can still be used for account confirmation.
+  The new database regression is among the skipped tests.
+
+Outstanding: run full PostgreSQL/pgvector tests, reconcile the historical
+migration, validate cloud providers with an explicitly authorized test project,
+and complete public-host DNS/TLS, SMTP/OAuth, sandbox, backup restoration,
+firewall and alerting validation. No public release has occurred.
+
+## December 26 evidence and release gates (historical)
 
 | Gate | Current result |
 |---|---|
@@ -61,3 +85,18 @@ counts and outstanding release gates.
 
 Run evidence is kept locally in the ignored QA directory. Never commit
 credentials, database dumps, source-user content, tokens or private test output.
+
+
+## Hosted CI follow-up — December 31
+
+[Run 52818662511](https://github.com/Srujan-Sannakki/Athena/actions/runs/52818662511)
+passed application tests, extended QA, dependency audit, infrastructure
+security (including backup recovery) and the proxy image audit. Live QA
+was skipped. Both app/database image reviews blocked on the new unfixed
+SQLite advisory CVE-2026-159452; the remote runner returned an unavailable
+or invalid response during real execution. The local changes document
+the exact-version Debian advisory review and exclude the offline migration
+module from the app build. The runner drill explicitly registers runsc
+with Docker, validates startup before TLS and reports the synthetic
+authenticated HTTP status. Real Linux/gVisor and rebuilt image validation
+remain pending; the old hosted run cannot validate these changes.

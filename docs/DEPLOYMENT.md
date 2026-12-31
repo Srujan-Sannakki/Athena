@@ -20,6 +20,7 @@ are unavailable in the reference deployment.
    external cloud proxy as the Local provider.
 4. From the Athena project directory:
    ```sh
+   python3 scripts/deployment_preflight.py
    docker compose --env-file deploy/production.env -f deploy/compose.yml config --quiet
    docker compose --env-file deploy/production.env -f deploy/compose.yml up -d --build
    docker compose --env-file deploy/production.env -f deploy/compose.yml ps
@@ -213,3 +214,67 @@ free-tier provider). Each selected provider can receive three synthetic tasks wi
 most eight model calls each. This uses the API, approval, PostgreSQL queue, review and
 download path. The local QA launcher intentionally strips cloud credentials. Never set
 the free-tier flag to bypass a paid reservation.
+
+For an isolated Mac rehearsal run `bash scripts/qa-local.sh --cloud=Gemini --extended`.
+This creates a disposable database, runs the normal integration tests without provider
+credentials, then requests the selected free-tier credential in the terminal if needed.
+It exercises up to 24 worker calls and six direct benchmark calls. The key is not saved.
+Use `--cloud=OpenAI` or `--cloud=Claude` only with a genuinely free test project.
+
+### Encrypted backups
+
+Install age on the backup and recovery hosts. Generate an identity on the recovery
+host with `age-keygen -o /secure/path/identity`. Keep that private key offline and
+copy only its public recipient to the backup host. Use a local encrypted scratch disk
+for TMPDIR, with capacity for the logical dump. The destination may be a private
+off-host mounted filesystem. Schedule a daily invocation of this command with
+your service manager and alert on failures or missing recent checksums.
+
+```sh
+ATHENA_BACKUP_AGE_RECIPIENT=age1YOUR_PUBLIC_RECIPIENT bash deploy/backup.sh /private/offsite-backups
+```
+
+The script verifies the PostgreSQL archive, writes only ciphertext to the destination
+and publishes a SHA-256 checksum. Unencrypted backups remain available for local use.
+Rehearse from a recovery host with the separately stored identity and preinstalled
+matching PostgreSQL/pgvector image.
+
+```sh
+ATHENA_BACKUP_IDENTITY=/secure/path/identity bash deploy/rehearse-restore.sh /private/offsite-backups/example.dump.age
+```
+
+The hosted infrastructure drill uses a temporary key and synthetic database to test
+this path. Configure real storage, retention, scheduling and restore-key custody on
+the chosen host. No offsite destination is provisioned by these scripts.
+
+### External readiness probe
+
+Run from a separate monitoring host with the metrics token supplied through its
+secret store (never as an argument). The probe requires HTTPS, verifies TLS,
+does not follow redirects, and exits nonzero for unhealthy endpoints, missing
+or stale worker heartbeats, or stale encrypted backups when a backup directory
+is configured. Schedule it every five minutes and alert on consecutive failures:
+
+```sh
+python scripts/production_check.py https://studio.example.com --backup-dir /private/offsite-backups
+```
+
+Omit the backup directory if the monitor cannot see the archive storage and use
+a separate backup-age alert instead. Set worker and backup age thresholds to
+match approved run time limits and backup frequency. The backup freshness check
+only checks archive/manifest presence and age; it does not replace checksum
+verification or isolated restoration. Use a metrics collector separately to
+alert on changes in error, rate-limit and SMTP counters.
+
+### Static release preflight
+
+`python3 scripts/deployment_preflight.py` resolves Compose configuration without
+starting services, exposing credentials, or contacting providers. For this
+product's launch it requires the real domain, separate hex secrets, authenticated
+SMTP and Google OAuth, at least one configured usable model path and a daily
+model-call limit. It checks the reference service isolation settings. With
+`--runner` it adds the private runner overlay and checks its HTTPS configuration
+and certificate file presence. It does not authenticate certificates, SMTP,
+DNS or provider credentials, or inspect the running host. Use the same env file
+and shell environment for preflight and deployment. The launch checklist is
+still mandatory.

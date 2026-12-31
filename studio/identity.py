@@ -27,7 +27,7 @@ def google_enabled():
 def status(owner=None):
     out = {"google": google_enabled(), "mail": product.mail_enabled(), "verified": False, "notifications": False, "googleLinked": False,
            "verificationRequired": False, "registrationAvailable": not product.require_verification() or product.mail_enabled(),
-           "registrationPasswordMin": accounts.MIN_PASSWORD_LENGTH}
+           "registrationPasswordMin": accounts.new_password_minimum()}
     if owner:
         with e.db(read=True) as c:
             out.update(verified=product.verified(c, owner), notifications=product.notifications(c, owner),
@@ -156,14 +156,17 @@ def redeem(action, data, request=None):
         raise HTTPException(400, "Invalid or expired link.")
     password = data.get("password")
     accounts.validate("valid@example.org", password)
+    accounts.validate_new_password("", password)
     salt = secrets.token_bytes(16)
     verifier = accounts.password_hash(password, salt)
     with e.db() as c:
-        row = c.execute("DELETE FROM account_tokens WHERE digest=? AND purpose=? AND expires>? RETURNING owner",
+        row = c.execute("""SELECT t.owner,a.email FROM account_tokens t JOIN accounts a ON a.owner=t.owner
+                           WHERE t.digest=? AND t.purpose=? AND t.expires>?""",
                         (accounts.digest(token), purpose, time())).fetchone()
         if not row:
             raise HTTPException(400, "Invalid or expired link.")
         owner = row["owner"]
+        accounts.validate_new_password(row["email"], password)
         c.execute("UPDATE accounts SET salt=?,verifier=? WHERE owner=?", (salt, verifier, owner))
         c.execute("DELETE FROM logins WHERE owner=?", (owner,))
         c.execute("DELETE FROM account_tokens WHERE owner=?", (owner,))
@@ -194,7 +197,7 @@ def google_start(response, request=None, data=None):
             raise HTTPException(401,"Sign in first.")
         owner,email = current
         password = data.get("password")
-        accounts.validate(email,password)
+        accounts.validate(email,password,existing=True)
         accounts.throttle(request,email)
         with e.db(read=True) as c:
             account = c.execute("SELECT salt,verifier FROM accounts WHERE owner=?",(owner,)).fetchone()

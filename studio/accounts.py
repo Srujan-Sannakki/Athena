@@ -51,6 +51,10 @@ def validate(email, password, *, existing=False):
     return email
 
 
+def new_password_minimum():
+    return PRODUCTION_PASSWORD_LENGTH if os.getenv("ATHENA_PRODUCTION") == "1" else MIN_PASSWORD_LENGTH
+
+
 def validate_new_password(email, password):
     """Production policy applies only when creating a password, not verifying one."""
     if os.getenv("ATHENA_PRODUCTION") != "1":
@@ -189,7 +193,7 @@ def delete_account(request, response, data):
         raise HTTPException(401, "Sign in before deleting your account.")
     owner, email = current_account
     password = data.get("password")
-    validate(email, password)
+    validate(email, password, existing=True)
     throttle(request, email)
     with e.db() as c:
         require_delete_session(c, owner, digest(request.cookies.get(COOKIE, "")))

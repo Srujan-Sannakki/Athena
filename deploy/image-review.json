@@ -1,0 +1,384 @@
+{
+  "_review": {
+    "reviewed_on": "2026-12-30",
+    "expires_on": "2027-01-30"
+  },
+  "CVE-2026-76642": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ],
+      "db": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ]
+    }
+  },
+  "CVE-2026-78408": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ],
+      "db": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ]
+    }
+  },
+  "CVE-2026-78409": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ],
+      "db": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ]
+    }
+  },
+  "CVE-2026-78410": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ],
+      "db": [
+        "bsdutils",
+        "libblkid1",
+        "liblastlog2-2",
+        "libmount1",
+        "libsmartcols1",
+        "libuuid1",
+        "login",
+        "mount",
+        "util-linux"
+      ]
+    }
+  },
+  "CVE-2026-91094": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "dpkg"
+      ],
+      "db": [
+        "dpkg"
+      ]
+    }
+  },
+  "CVE-2026-54369": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libacl1"
+      ],
+      "db": [
+        "libacl1"
+      ]
+    }
+  },
+  "CVE-2026-146838": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libc-bin",
+        "libc6"
+      ],
+      "db": [
+        "libc-bin",
+        "libc-l10n",
+        "libc6",
+        "locales"
+      ]
+    }
+  },
+  "CVE-2025-69720": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libncursesw6",
+        "libtinfo6",
+        "ncurses-base",
+        "ncurses-bin"
+      ],
+      "db": [
+        "libncursesw6",
+        "libtinfo6",
+        "ncurses-base",
+        "ncurses-bin"
+      ]
+    }
+  },
+  "CVE-2026-119373": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libsqlite3-0"
+      ],
+      "db": [
+        "libsqlite3-0"
+      ]
+    }
+  },
+  "CVE-2026-119374": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libsqlite3-0"
+      ],
+      "db": [
+        "libsqlite3-0"
+      ]
+    }
+  },
+  "CVE-2026-119379": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libsqlite3-0"
+      ],
+      "db": [
+        "libsqlite3-0"
+      ]
+    }
+  },
+  "CVE-2026-119586": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libsqlite3-0"
+      ],
+      "db": [
+        "libsqlite3-0"
+      ]
+    }
+  },
+  "CVE-2026-154739": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libsqlite3-0"
+      ],
+      "db": [
+        "libsqlite3-0"
+      ]
+    }
+  },
+  "CVE-2026-154740": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libsqlite3-0"
+      ],
+      "db": [
+        "libsqlite3-0"
+      ]
+    }
+  },
+  "CVE-2026-159452": {
+    "severity": "HIGH",
+    "images": {
+      "app": ["libsqlite3-0"],
+      "db": ["libsqlite3-0"]
+    },
+    "installed_versions": ["3.46.1-7+deb13u2"],
+    "source": "https://security-tracker.debian.org/tracker/CVE-2026-159452",
+    "reason": "FTS5 malformed-index query requires SQLite processing. Production uses PostgreSQL only; legacy migration is excluded from the app image. Trixie has no published fix; revisit on any package change."
+  },
+  "CVE-2026-16742": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "libsystemd0",
+        "libudev1"
+      ],
+      "db": [
+        "libsystemd-shared",
+        "libsystemd0",
+        "libudev1",
+        "systemd"
+      ]
+    }
+  },
+  "CVE-2026-9538": {
+    "severity": "HIGH",
+    "images": {
+      "app": [
+        "perl-base"
+      ],
+      "db": [
+        "libperl5.40",
+        "perl",
+        "perl-base",
+        "perl-modules-5.40"
+      ]
+    }
+  },
+  "CVE-2026-24882": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "dirmngr",
+        "gnupg",
+        "gnupg-l10n",
+        "gpg",
+        "gpg-agent",
+        "gpgconf",
+        "gpgsm"
+      ]
+    }
+  },
+  "CVE-2026-137717": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libgssapi-krb5-2",
+        "libk5crypto3",
+        "libkrb5-3",
+        "libkrb5support0"
+      ]
+    }
+  },
+  "CVE-2026-144713": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libgssapi-krb5-2",
+        "libk5crypto3",
+        "libkrb5-3",
+        "libkrb5support0"
+      ]
+    }
+  },
+  "CVE-2026-144715": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libgssapi-krb5-2",
+        "libk5crypto3",
+        "libkrb5-3",
+        "libkrb5support0"
+      ]
+    }
+  },
+  "CVE-2026-6653": {
+    "severity": "CRITICAL",
+    "images": {
+      "db": [
+        "libxml2"
+      ]
+    }
+  },
+  "CVE-2026-74860": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libxml2"
+      ]
+    }
+  },
+  "CVE-2026-86138": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libxml2"
+      ]
+    }
+  },
+  "CVE-2026-86140": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libxml2"
+      ]
+    }
+  },
+  "CVE-2026-86142": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libxml2"
+      ]
+    }
+  },
+  "CVE-2026-86143": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libxml2"
+      ]
+    }
+  },
+  "CVE-2026-86144": {
+    "severity": "HIGH",
+    "images": {
+      "db": [
+        "libxml2"
+      ]
+    }
+  },
+  "CVE-2026-116587": {
+    "severity": "HIGH",
+    "images": {
+      "proxy": [
+        "github.com/go-jose/go-jose/v3"
+      ]
+    }
+  }
+}

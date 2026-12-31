@@ -8,6 +8,7 @@ from uuid import uuid4
 from . import engine as e, models, limits
 
 KEEP_SECONDS = 400 * 86400
+IN_FLIGHT_SECONDS = 1800  # Stale reservation grace period; live task leases still block.
 
 
 def prices(provider):
@@ -53,7 +54,10 @@ def call(owner, cfg, purpose, args, *, job=None, index=None, session=None, admit
         if limit:
             raise ValueError(limit)
         if rules["month_tokens"] is not None and c.execute(
-                "SELECT 1 FROM usage_pending WHERE owner=? AND at>=?", (owner, month_start())).fetchone():
+                """SELECT 1 FROM usage_pending p WHERE p.owner=? AND (p.at>=? OR EXISTS (
+                    SELECT 1 FROM tasks t WHERE t.job=p.job AND t.idx=p.idx
+                    AND t.state='running' AND t.started<=p.at AND t.lease>?))""",
+                (owner, started - IN_FLIGHT_SECONDS, started)).fetchone():
             raise ValueError("Another model call is reserved while the monthly token limit is set.")
         limits.reserve_model(c,reserved)
         c.execute("INSERT INTO usage_pending VALUES(?,?,?,?,?,?,?,?,?)",

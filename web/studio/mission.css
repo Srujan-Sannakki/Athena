@@ -1,3 +1,4 @@
+@font-face {font-family:Inter;src:url("fonts/InterVariable.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 /* Authenticated shell and Command Center only. The public welcome and gate retain their styles. */
 #workspace {
   --mission-gold:#f2c879;--mission-gold-ink:#23142c;--mission-pink:#e58fa6;
@@ -71,7 +72,7 @@
 #commandCenter .metric-card[aria-pressed=true] {border-color:#a47ccc;box-shadow:inset 0 0 0 1px #a47ccc26}
 #commandCenter .metric-top {width:100%;font-size:12px;gap:8px;justify-content:space-between;flex-direction:row-reverse;line-height:1.3}
 #commandCenter .metric-icon {width:31px;height:31px;border-radius:9px}
-#commandCenter .metric-card strong {font:400 35px/1 Marcellus,Georgia,serif;letter-spacing:-1.2px;display:block;font-variant-numeric:tabular-nums}
+#commandCenter .metric-card strong {font:600 35px/1 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.8px;display:block;font-variant-numeric:tabular-nums}
 #commandCenter .metric-card small {color:var(--muted);font-size:11px;line-height:1.3}
 #commandCenter .metric-placeholder {border-radius:14px;border:1px solid var(--mission-border);min-height:112px;background:linear-gradient(110deg,var(--mission-surface) 20%,var(--soft) 50%,var(--mission-surface) 80%);background-size:200% 100%;animation:mission-shimmer 1.6s linear infinite}
 @keyframes mission-shimmer {to{background-position:-200% 0}}

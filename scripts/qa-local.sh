@@ -6,13 +6,33 @@ cd "$(dirname "$0")/.."
 umask 077
 mode=""
 extended=0
+cloud=""
 for arg in "$@"; do
     case "$arg" in
         --live) mode="--live" ;;
         --extended) extended=1 ;;
-        *) echo "Usage: bash scripts/qa-local.sh [--live] [--extended]" >&2; exit 2 ;;
+        --cloud=Gemini|--cloud=OpenAI|--cloud=Claude) cloud="${arg#--cloud=}" ;;
+        *) echo "Usage: bash scripts/qa-local.sh [--live | --cloud=Gemini|OpenAI|Claude] [--extended]" >&2; exit 2 ;;
     esac
 done
+if [[ -n "$cloud" && -n "$mode" ]]; then
+    echo "Run local and cloud QA separately." >&2
+    exit 2
+fi
+# Keep the selected credential out of the integration-test environment.
+# xtrace can disclose secrets; disable it before any credential expansion.
+set +x
+qa_key=""
+qa_confirmed=""
+if [[ -n "$cloud" ]]; then
+    case "$cloud" in
+        Gemini) key_name=GEMINI_API_KEY; free_name=ATHENA_GEMINI_FREE_TIER ;;
+        OpenAI) key_name=OPENAI_API_KEY; free_name=ATHENA_OPENAI_FREE_TIER ;;
+        Claude) key_name=ANTHROPIC_API_KEY; free_name=ATHENA_CLAUDE_FREE_TIER ;;
+    esac
+    qa_key="${!key_name:-}"
+    qa_confirmed="${!free_name:-}"
+fi
 if [[ ! -x .venv/bin/python ]]; then
     echo "Create Athena's .venv and install requirements first." >&2
     exit 2
@@ -76,6 +96,30 @@ if [[ "$status" -eq 0 ]]; then
     else
         .venv/bin/python -m scripts.qa_objectives || status=$?
     fi
+fi
+if [[ -n "$cloud" && "$status" -eq 0 ]]; then
+    echo "Running opt-in synthetic cloud acceptance (at most 30 model calls for $cloud)."
+    if [[ "$qa_confirmed" != 1 ]]; then
+        if ! read -r -p "Confirm the selected project is free tier (y/N): " confirmed </dev/tty || [[ ! "$confirmed" =~ ^[yY]$ ]]; then
+            echo "Cloud QA requires explicit free-tier authorization."
+            return 2
+        fi
+    fi
+    if [[ -z "$qa_key" ]]; then
+        if ! read -rs -p "$cloud API key (hidden): " qa_key </dev/tty || [[ -z "$qa_key" ]]; then
+            echo "No test credential supplied."
+            return 2
+        fi
+        echo
+    fi
+    (
+        export "$key_name=$qa_key" "$free_name=1"
+        unset qa_key
+        export ATHENA_OFFLINE=0
+        .venv/bin/python -m scripts.qa_objectives --cloud "$cloud" &&
+            .venv/bin/python -m scripts.qa_matrix --providers "$cloud" --max-reserved-paise 0
+    ) || status=$?
+    unset qa_key
 fi
 if [[ "$extended" -eq 1 ]]; then
     # Capture independent load/restore evidence even when live model acceptance fails.

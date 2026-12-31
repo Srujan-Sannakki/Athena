@@ -239,3 +239,59 @@ unfixed advisories, select a hosting target, enforce firewall/egress and
 shared rate limiting, confirm verified real TLS, configure monitoring and
 encrypted offsite backups, and perform independent authorized penetration
 testing before exposing the service to general public traffic.
+
+## December 30 review of the December 26 deployment images
+
+[Run 51977334766](https://github.com/Srujan-Sannakki/Athena/actions/runs/51977334766)
+scanned commit f36cabb. The app, database and proxy had 53, 86 and 1 high/critical
+package occurrences respectively, across 28 distinct advisories. No fixable findings
+were reported in that run. This review covers those builds only. The new runner image
+and any rebuilt images need their own scans.
+
+[Reviewed occurrences](../deploy/image-review.json) records each package and image.
+CI still prints every finding and blocks fixable, new or severity-changed high/critical
+findings. This inventory does not confer a release waiver. Recheck the relevant
+[Debian tracker](https://security-tracker.debian.org/tracker/) entries and image
+digests before release. All 27 Debian entries still listed trixie as vulnerable at review.
+
+| Component and CVE identifiers (2026 unless given) | Exposure assessment and follow-up |
+|---|---|
+| libxml2 6653, 74860, 86138, 86140, 86142, 86143, 86144 | Highest priority. The database contains the library, including critical [6653](https://security-tracker.debian.org/tracker/CVE-2026-6653). Keep the database private, restrict SQL roles and avoid XML processing of untrusted documents in PostgreSQL. Rebuild on stable security updates. Verify extensions and permitted XML paths on staging. |
+| go-jose v3 116587 | The proxy uses static routing and TLS. No JWK processing endpoint is configured. [Upstream](https://github.com/advisories/GHSA-mgcc-cww5-fp2q) lists no v3 patch and a v4 fix. Track Caddy dependency migration and review any new auth plugins. |
+| util-linux 76642, 78408, 78409, 78410 and acl 54369 | Mount, namespace and file permission operations. Keep job code out of the application container and avoid privileged helpers or host mounts. Review the database entrypoint separately. |
+| dpkg 91094, GnuPG 24882, Perl 9538, ncurses 2025-69720, systemd 16742 | Source unpacking, TPM, archive, terminal and account utilities. No intended request path invokes these features. Minimize runtime packages and keep administrative tasks separate from uploaded files. |
+| SQLite 119373, 119374, 119379, 119586, 154739, 154740 | System library in both images. Studio uses PostgreSQL. Keep migration offline and limited to trusted local backups. No SQL shell or SQLite import service should be exposed. |
+| glibc 146838 | Character conversion affects shared runtime code. Use UTF-8, review legacy encodings and rebuild when patched. |
+| Kerberos 137717, 144713, 144715 | Database image includes client libraries. No KDC or Kerberos authentication is configured by the reference deployment. Review before enabling GSS integration. |
+
+The review is configuration-based. Confirm actual reachability, resource limits and
+operator risk acceptance before public exposure. Do not infer immunity from a green scan.
+
+The reviewed image inventory now expires on **2027-01-30 (UTC)**. CI blocks
+high/critical findings without a published fix if the review is expired, if the
+image scope/package/severity differs, or if no review exists. Refresh only after
+a fresh scan and documented upstream review. The private Python runner has its
+own image scope and no inherited exemptions: scan its actual digest and use
+`python3 scripts/check-image-audit.py runner-results.json runner` before allowing
+jobs on the production worker. No scanner result for the production runner
+image has been recorded yet.
+
+
+## December 31 follow-up: new SQLite finding
+
+[Hosted run 52818662511](https://github.com/Srujan-Sannakki/Athena/actions/runs/52818662511)
+reported CVE-2026-159452 in `libsqlite3-0 3.46.1-7+deb13u2` in the app and
+database images (54 and 87 unfixed high/critical occurrences respectively;
+zero fixable findings). [Debian's tracker](https://security-tracker.debian.org/tracker/CVE-2026-159452)
+lists trixie as affected with no stable fix and SQLite 3.55.0-1 as fixed in
+unstable/testing. The issue involves FTS5 queries against malformed indexes.
+Studio uses PostgreSQL, not SQLite full-text search; the migration module
+is now excluded from the production app build, remaining available for
+trusted offline local migration. The database service is private and is
+not a SQLite query service. Residual library risk remains, so review is
+limited to the exact observed version, app/database scopes and existing
+January 30 expiry; new versions, available fixes or other scopes fail CI.
+Do not import untrusted SQLite files or install unstable OS packages just
+to clear this gate. Rebuild with the stable security update when published.
+This is a documented temporary review, not a vulnerability fix or a
+public-launch security approval.

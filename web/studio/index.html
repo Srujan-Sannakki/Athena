@@ -191,7 +191,7 @@ finally:
 <p id="loginNote"></p>
 <label class="login-email">Email address<input id="loginEmail" name="email" autocomplete="username" type="email" placeholder="you@example.com" maxlength="254" required></label>
 <div class="password-heading"><label for="loginPassword" id="passwordLabel">Password</label><button id="recover" type="button" class="auth-link">Forgot password?</button></div>
-<div class="password-field"><input id="loginPassword" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="256" required><button id="togglePassword" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div>
+<div class="password-field"><input id="loginPassword" name="password" type="password" autocomplete="current-password" minlength="1" maxlength="256" required><button id="togglePassword" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div>
 <p id="passwordRules" hidden>Use 6 to 256 characters.</p>
 <label class="tick" id="importRow" hidden><input type="checkbox" id="importRuns" checked>Bring this browser’s previous Studio runs and saved items into my new account</label>
 <p id="authError" role="alert" hidden></p>
@@ -465,7 +465,7 @@ finally:
 <p>Your Athena account, runs, results, memories, templates and settings will be deleted. All sessions and webhooks will be revoked. This cannot be undone.</p>
 <p class="small">Previously downloaded files and backups are not erased. Work already in progress outside Athena may finish, but its results will not be saved to this account.</p>
 <label>Type DELETE to confirm<input id="deleteAccountConfirmation" type="text" autocomplete="off" pattern="DELETE" required></label>
-<label>Current password<input id="deleteAccountPassword" type="password" autocomplete="current-password" minlength="6" maxlength="256" required></label>
+<label>Current password<input id="deleteAccountPassword" type="password" autocomplete="current-password" minlength="1" maxlength="256" required></label>
 <p id="deleteAccountMessage" role="alert"></p>
 <div class="row"><button type="submit" class="danger" id="deleteAccountSubmit">Delete account</button><button type="button" class="danger" id="deleteAccountGoogle" hidden>Confirm with Google</button><button type="button" id="deleteAccountCancel">Cancel</button></div>
 </form></dialog>

@@ -17,12 +17,26 @@ else
 fi
 [[ "$actual" = "$expected" ]] || { echo "Backup checksum mismatch." >&2; exit 1; }
 # Do not download images implicitly. Use the same preinstalled PostgreSQL/pgvector image.
-image=pgvector/pgvector:pg17
+scratch=""
+container=""
+cleanup() {
+    if [[ -n "$container" ]]; then docker rm -f -v "$container" >/dev/null || true; fi
+    if [[ -n "$scratch" ]]; then rm -rf -- "$scratch"; fi
+}
+trap cleanup EXIT
+if [[ "$archive" == *.age ]]; then
+    : "${ATHENA_BACKUP_IDENTITY:?set path to offline age identity}"
+    command -v age >/dev/null || { echo "Install age to rehearse encrypted backups." >&2; exit 2; }
+    umask 077
+    scratch="$(mktemp -d "${TMPDIR:-/tmp}/athena-restore.XXXXXXXX")"
+    age -d -i "$ATHENA_BACKUP_IDENTITY" "$archive" > "$scratch/backup.dump"
+    archive="$scratch/backup.dump"
+fi
+image="${ATHENA_RESTORE_IMAGE:-pgvector/pgvector:pg17}"
 docker image inspect "$image" >/dev/null
 name="athena-restore-$(openssl rand -hex 8)"
 container="$(docker run --pull=never -d --network none --name "$name" --label athena-purpose=restore-test \
     -e POSTGRES_PASSWORD="$(openssl rand -hex 32)" -e POSTGRES_DB=athena_rehearsal "$image")"
-trap 'docker rm -f -v "$container" >/dev/null' EXIT
 for attempt in $(seq 1 60); do
     if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d athena_rehearsal >/dev/null 2>&1; then break; fi
     sleep 2
